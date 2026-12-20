@@ -1,0 +1,49 @@
+# AR锦城引路 Android
+
+## 演示安装
+
+将 out/JinchengAR-release.apk 传到 Android 手机，用文件管理器点开安装。若系统提示，请仅为本次使用的文件管理器授予安装权限，用后关闭。Android 8.0 及以上系统，推荐使用已更新 Android System WebView 的 Android 12 以上设备。没有相机、定位或 Google Play AR 服务也可在地图中选点，走按地标翻步的路线。
+
+电脑安装可启用手机 USB 调试，接线后在手机上核对并允许此电脑，运行以下命令。若有多个设备，将 SERIAL 换为目标设备序列号。安装结束可关闭 USB 调试。
+
+~~~powershell
+adb devices
+adb -s SERIAL install -r .\out\JinchengAR-release.apk
+adb -s SERIAL shell am start -W cn.jincheng.guide/.MainActivity
+~~~
+
+若出现 INSTALL_FAILED_UPDATE_INCOMPATIBLE，检查是否安装过测试签名的同包名应用。请先导出要保留的轨迹和纠错数据，确认后再卸载旧包。卸载会删除本机记录。后续更新使用同一签名并提高 AndroidManifest.xml 的 versionCode。
+
+## 从源码构建
+
+保留 android 与 web 同级目录。使用 Windows x64、PowerShell 7.4 以上、JDK 21（PATH 可执行 javac、java、jar、keytool）和 Android SDK。可从 Android Studio SDK Manager 安装平台 36、Build Tools 36.0.0、Platform Tools，或用已配置的 SDK 命令行工具安装。评估并接受 SDK 许可后，在 android 目录执行以下命令。
+
+~~~powershell
+$env:ANDROID_HOME='D:\AndroidSDK'
+sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+pwsh -File .\build.ps1
+~~~
+
+脚本依次采用 ANDROID_HOME、ANDROID_SDK_ROOT 或 D:\AndroidSDK，可用 -Sdk 参数覆盖。使用 aapt2、javac、d8、jar、zipalign 和 apksigner，无需 Gradle。初次构建从 Google Maven 下载 [ARCore 1.50.0 AAR](https://dl.google.com/dl/android/maven2/com/google/ar/core/1.50.0/core-1.50.0.aar)，遵循 [ARCore 附加条款](https://developers.google.com/ar/develop/terms)。缓存位置 .deps/core/core.aar，SHA-256 由脚本校验。SDK、JDK 和该文件就绪后可离线构建。升级 ARCore 时同步核对 AAR 的 Manifest、最低服务版本及依赖。
+
+测试包 out/JinchengAR.apk 使用自动生成的本机测试密钥 ~/.android/jincheng-test.p12，仅供调试。脚本会验证 APK v2/v3 签名、zipalign 对齐，以及 APK 中每个 web 文件的 SHA-256。打包会包含整个 web 目录，切勿在其中存放密钥或私有记录。构建期间请勿改动网页。
+
+## 正式签名及备份
+
+在本次构建的 Windows 用户下运行以下命令。正式 APK 版本为 0.9.0，versionCode 为 2，包名 cn.jincheng.guide。脚本只在本机签名，不会上传或发布。
+
+~~~powershell
+pwsh -File .\release.ps1
+& "$env:ANDROID_HOME/build-tools/36.0.0/apksigner.bat" verify --verbose --print-certs .\out\JinchengAR-release.apk
+Get-FileHash .\out\JinchengAR-release.apk
+~~~
+
+正式证书 SHA-256 为 de0481399c97eb6d463c94c834533926d2170320cbbf5cdb3bb15c5599a19ab4。密钥及口令密文位于当前用户目录 .android/jincheng-release 下的 release.p12 和 password.dpapi，仅给该用户文件权限。DPAPI 密文依赖当前 Windows 账户及其密钥，单独复制到其他电脑通常无法使用。请在重装系统前用受控密码管理器分别安全备份证书私钥和口令，勿随工程分发。迁移到其他构建机时可通过受保护环境注入 JINCHENG_KEYSTORE（PKCS12 绝对路径）、JINCHENG_ALIAS（本证书为 jincheng）及 JINCHENG_STOREPASS（密钥与库同口令），再执行 pwsh -File .\build.ps1 -Release。更换密钥无法直接覆盖当前安装。
+
+## 验收和限制
+
+- Android 16 AOSP x86_64 模拟器已安装并冷启动正式签名包。测试签名构建已实测首页、图书馆、去这里、定位系统弹窗、拒绝后按地标出发、系统返回路线页。无相机的模拟器点击「看前方」仍可继续使用路线。
+- 手机端还需复测精确／近似定位、拒绝后从设置授权、相机授权、收后台再返回、文档选择器、数次冷启动和实际步行。没有完成真机或现场验证。
+- WebView 只加载 APK 内的 https://appassets.androidplatform.net/index.html 及内部资源，不申请 INTERNET 权限。前台使用定位，退至后台停止订阅。用户导出的坐标、照片可能含个人信息，选择云端文件提供器时文件可能同步。
+- 原生 AR 依赖支持设备、已安装兼容 Google Play AR 服务、相机权限和稳定方向传感器。方向为北起顺时针角，定位后加入磁偏角。箭头用于短时、静止核对一次方向，扫描前方有纹理平地形成近距锚点。定位在 AR 页暂停，45 秒后退回，方向失效或跟踪丢失时隐藏箭头。识别的水平面可能是台面，强磁干扰可能导致误指。请先停在安全处，留意地面和车辆，收起手机再走。无服务时返回路线，不会自动安装服务。
+

@@ -1,0 +1,38 @@
+name: Campus guide checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  routes:
+    if: github.ref != 'refs/heads/gh-pages'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: python3 tools/data/build.py
+      - run: node tools/data/test.cjs
+      - run: node tools/geo/test.mjs
+      - run: python3 tools/standalone.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JinchengAR-Offline
+          path: output/JinchengAR.html
+  android:
+    if: github.ref != 'refs/heads/gh-pages'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - run: ./android/build.ps1
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JinchengAR-Test
+          path: android/out/JinchengAR.apk

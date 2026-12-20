@@ -9,3 +9,6 @@ __pycache__/
 .env*
 output/
 .DS_Store
+tools/characters/models/
+tools/campus/
+docs/demo.mp4

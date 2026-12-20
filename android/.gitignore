@@ -1,0 +1,7 @@
+.deps/
+out/
+*.jks
+*.p12
+local.properties
+.gradle/
+build/
