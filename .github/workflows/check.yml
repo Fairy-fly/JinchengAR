@@ -28,11 +28,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Install Android 36 if missing
+        shell: pwsh
+        run: |
+          if (!(Test-Path "$env:ANDROID_HOME/platforms/android-36/android.jar") -or !(Test-Path "$env:ANDROID_HOME/build-tools/36.0.0/aapt2.exe")) {
+            & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" "platforms;android-36" "build-tools;36.0.0"
+          }
       - run: ./android/build.ps1
         shell: pwsh
       - uses: actions/upload-artifact@v4
         with:
           name: JinchengAR-Test
           path: android/out/JinchengAR.apk
+
