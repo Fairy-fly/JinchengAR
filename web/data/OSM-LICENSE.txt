@@ -1,0 +1,21 @@
+© OpenStreetMap contributors
+https://www.openstreetmap.org/copyright
+https://www.openstreetmap.org/way/612460513
+
+The coordinates, graph and landmark approaches embedded in outdoor.js
+are a derivative database of OpenStreetMap made available under the
+Open Data Commons Open Database License (ODbL) 1.0.
+https://opendatacommons.org/licenses/odbl/1-0/
+
+The derivative database comprises the uncompressed JSON object
+on line 2 of outdoor.js following the first equals sign and the exported shapes array on its final line. It is available
+for copying and adaptation under ODbL. Each coordinate is a WGS84
+[latitude, longitude] pair. Shared line endpoints define junctions.
+This data license applies independently from the application code.
+
+本应用的室外路线数据来自 OpenStreetMap 贡献者，按 ODbL 1.0 提供。
+筛选范围为成都锦城学院边界内的道路，去掉未标为桥梁且穿过建筑
+或水体的路段、区域轮廓和标明禁止步行的路段。地标对应的目标点
+位于道路上。公开地图不能确认校园通行权限、临时封闭和入口位置。
+坐标为 WGS84，数组中纬度在前、经度在后。数据许可独立于应用代码。
+

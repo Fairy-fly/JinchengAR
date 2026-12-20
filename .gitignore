@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.blend1
+*.jks
+*.p12
+*.keystore
+*.apk
+*.aab
+.env*
+output/
+.DS_Store
