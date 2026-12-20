@@ -1,5 +1,5 @@
 // A single visible canvas, bounded frame cache and one animation clock per guide.
-const src=(i,n)=>new URL('./'+i+'/'+n+'.webp',import.meta.url).href
+const src=(i,n)=>new URL((n<0?'./rear/':'./')+i+'/'+Math.abs(n)+'.webp',import.meta.url).href
 const spring={idle:[1,60],wave:[61,60],guide:[121,72],joy:[228,44],curious:[273,56],petal:[330,72],fly:[403,56],land:[439,20],toGuide:[194,16],toWave:[211,16]}
 const others={idle:[1,16],guide:[17,16],wave:[33,13],joy:[33,13],curious:[1,16],petal:[17,16],fly:[46,11],land:[52,5]}
 const eyes=[null,[319,312,423,316],[340,327,436,327],[313,314,406,302],[342,344,450,336],[343,324,449,317]]
@@ -7,6 +7,80 @@ const palette=['#ffacc4','#b0e3a5','#ff9843','#9cdbff','#ffce76','#cdbaff']
 const limit=x=>Math.max(-1,Math.min(1,x))
 const smooth=x=>{x=Math.max(0,limit(x));return x*x*(3-2*x)}
 const pi=Math.PI
+
+// Travel poses use the same canvas, image cache and clock as gestures.
+// Reverse the turning sequence on interruption rather than cutting to the face.
+const paces=[1,1.12,.95,.87,.92,.89]
+function journey(id,frame,canvas){
+ let state='front',intent='face',phase=0,clock=0,speed=1,glanceIn=0,waiting=0,stalled=0
+ const name=()=>({go:'turn',back:'turnBack',stride:speed>1.16?'brisk':'walk',hold:'wait',peek:'lookBack',return:'resume',front:'idle'})[state]
+ function switchTo(next,t=0){state=next;phase=t;canvas.dataset.action=name()}
+ function request(mode){
+  intent=mode
+  if(mode==='lead'||mode==='brisk'){
+   clock=mode==='lead'?2.8:2.15
+   waiting=0
+  }
+  if(state==='front'&&mode!=='face'){
+   glanceIn=mode==='wait'?3:0
+   for(let k=1;k<7;k++)frame(-k)
+   switchTo('go')
+  }
+  if(state==='back'&&mode!=='face')switchTo('go',phase)
+  if(state==='go'&&mode==='face')switchTo('back',phase)
+  if(mode==='face'&&state==='peek')switchTo('return',phase)
+  if(state==='hold'&&mode==='check')glanceIn=0
+ }
+ function tick(dt){
+  if(state==='front')return 0
+  const pace=paces[id],turn=dt*17*pace,step=dt*12*pace
+  let n=13,direction=1
+  if(state==='go'||state==='back'){
+   direction=state==='go'?1:-1
+   phase=Math.max(0,Math.min(12,phase+direction*turn))
+   n=1+Math.round(12*smooth(phase/12))
+   if(phase>=12&&direction>0)switchTo('hold')
+   if(!phase&&direction<0){switchTo('front');return 0}
+  }else if(state==='stride'){
+   clock-=dt
+   if(clock<=0&&(intent==='lead'||intent==='brisk'))intent='wait'
+   speed+=((intent==='brisk'?1.36:intent==='lead'?1:.78)-speed)*(1-Math.exp(-dt*6))
+   phase+=step*speed
+   canvas.dataset.action=name()
+   n=14+Math.floor(phase)%16
+   if(intent!=='lead'&&intent!=='brisk'&&(phase>=16||intent==='face'||intent==='check'||clock>0)){
+    switchTo('hold');glanceIn=intent==='check'?0:1.25
+   }else phase%=16
+  }else if(state==='hold'){
+   if(intent==='face')switchTo('back',12)
+   else if(intent==='lead'||intent==='brisk'){switchTo('stride');speed=.79}
+   else if(intent==='check'||glanceIn<=0){switchTo('peek');waiting=0}
+   else{phase=(phase+dt*7*pace)%12;glanceIn-=dt;n=42+Math.floor(phase)}
+  }else{
+   direction=state==='peek'?1:-1
+   phase=Math.max(0,Math.min(11,phase+direction*step*1.4))
+   n=30+Math.round(11*smooth(phase/11))
+   if(state==='peek'&&phase===11){
+    waiting+=dt
+    if(waiting>.85||intent==='lead'||intent==='brisk'||intent==='face'){
+     if(intent==='check')intent='wait'
+     switchTo('return',11)
+    }
+   }
+   if(phase===0&&direction<0){glanceIn=4.5+id*.33;switchTo('hold')}
+  }
+  const im=frame(-n)
+  for(let k=1;k<=4;k++)if(n+k*direction>0&&n+k*direction<=53)frame(-(n+k*direction))
+  if(!im.complete||!im.naturalWidth){
+   stalled+=dt
+   if(stalled>1.25){switchTo('front');intent='face';return 0}
+   return null
+  }
+  stalled=0;return -n
+ }
+ return {request,tick,active:()=>state!=='front',clear(){intent='face';switchTo('front')}}
+}
+
 
 export function createSpirit(container,index=0){
  const canvas=document.createElement('canvas')
@@ -17,7 +91,7 @@ export function createSpirit(container,index=0){
  const g=canvas.getContext('2d'),cache=new Map(),low=matchMedia('(prefers-reduced-motion: reduce)')
  let i,clips,action='idle',mirrored=false,t=0,life=0,last=0,raf=0,visible=true,dead=false
  let tx=0,ty=0,gx=0,gy=0,hold=0,hover=false,auto=0,next='',lastDraw=''
- let still=false,press,origin,long=false,release=null
+ let travel,afterTurn='',afterGesture='',still=false,press,origin,long=false,release=null
  const reduced=()=>still||low.matches
  function setStill(value){still=!!value;resume()}
  function frame(n){
@@ -30,16 +104,24 @@ export function createSpirit(container,index=0){
  }
  function setCharacter(id){
   i=Number.isInteger(+id)&&+id>=0&&+id<6?+id:0
-  clips=i?others:spring;cache.clear();lastDraw='';life=auto=gx=gy=hold=0;release=null;enter('idle')
+  travel=journey(i,frame,canvas);afterTurn=afterGesture='';hover=false;mirrored=false;clips=i?others:spring;cache.clear();lastDraw='';life=auto=gx=gy=hold=0;release=null;enter('idle')
   g.clearRect(0,0,480,640)
   frame(1);play('idle')
  }
  function enter(name,phase=0){
   action=name;t=phase;canvas.dataset.action=name
  }
- function play(name){
+ function play(name,resuming=false){
+  if(!resuming)afterGesture=''
   if(dead)return
-  if(reduced())name='idle'
+  if(reduced()){name='idle';travel.clear();afterGesture=afterTurn=''}
+  if(['lead','brisk','wait','check'].includes(name)){
+   afterTurn=afterGesture='';release=null;next='';hover=mirrored=false
+   travel.request(name);wake();return
+  }
+  if(travel.active()){
+   afterTurn=name;travel.request('face');wake();return
+  }
   release=null
   if(name==='hover'&&hover)return
   hover=name==='hover';next=''
@@ -72,9 +154,9 @@ export function createSpirit(container,index=0){
   cancelPress();long=false;origin=e;track(e)
   press=setTimeout(()=>{long=true;if(!hover)play('curious')},490)
  }
- function tap(){if(!hover&&!long)play('touch');long=false}
+ function tap(){if(!hover&&!long)play(travel.active()?'check':'touch');long=false}
  function gaze(n,im){
-  if(action!=='idle'||(!i&&n>=26&&n<=33)||Math.abs(gx)+Math.abs(gy)<.03)return
+  if(n<0||action!=='idle'||(!i&&n>=26&&n<=33)||Math.abs(gx)+Math.abs(gy)<.03)return
   const breath=i?smooth(n<=8?(n-1)/7:(16-n)/8):.5-.5*Math.cos((n-1)*pi/30)
   const roll=[0,1,-1,.7,.65,-.9][i]*.078*breath
   for(const j of [0,2]){
@@ -137,7 +219,7 @@ export function createSpirit(container,index=0){
   g.translate(240,320-lift);g.scale(mirrored?-1:1,1)
   if(i&&air)g.rotate(Math.sin(life*3)*air*.035)
   g.translate(-240,-320);g.drawImage(im,0,0,480,640)
-  gaze(n,im);lights(p);g.restore()
+  if(n>=0){gaze(n,im);lights(p)}g.restore()
  }
  function tick(now){
   raf=0
@@ -145,9 +227,17 @@ export function createSpirit(container,index=0){
   const dt=last?Math.min(.075,(now-last)/1000):0
   last=now;life+=dt
   if(reduced()){
-   mirrored=hover=false;next='';release=null
+   mirrored=hover=false;next='';release=null;afterTurn=afterGesture='';if(travel.active())travel.clear()
    if(action!=='idle'||t)enter('idle')
    gx=gy=0;draw(1,0);if(!lastDraw)wake();return
+  }
+  if(travel.active()){
+   const image=travel.tick(dt)
+   if(image!==0){
+    if(image){action='idle';t=0;gx=gy=0;draw(image,0)}
+    wake();return
+   }
+   const name=afterTurn||'idle';afterTurn='';enter('idle');play(name,true)
   }
   const ease=1-Math.exp(-dt*10)
   gx+=((life<hold?tx:0)-gx)*ease;gy+=((life<hold?ty:0)-gy)*ease
@@ -165,6 +255,7 @@ export function createSpirit(container,index=0){
   if(next&&t>=32){enter(next==='guide'?'toGuide':'toWave');next=''}
   if(hover&&action==='fly'&&t>=(i?7:36))t-=i?3:20
   if(t>=clips[action][1]){
+   if(afterGesture){const pending=afterGesture;afterGesture='';play(pending);wake();return}
    if(action==='toGuide')enter('guide',27)
    else if(action==='toWave')enter('wave',21)
    else if(action==='idle'&&++auto%3===2)enter(auto%2?'curious':'petal')
@@ -187,7 +278,10 @@ export function createSpirit(container,index=0){
  for(const e of ['pointerup','pointercancel','pointerleave'])canvas.addEventListener(e,cancelPress)
  low.addEventListener('change',resume)
  setCharacter(index)
- return {setCharacter,setStill,look,play,destroy(){
+ return {setCharacter,setStill,look,play,signal(name,then){
+  if(reduced())return
+  afterGesture='';play(name);afterGesture=then
+ },destroy(){
   dead=true;cancelPress();cancelAnimationFrame(raf);observer.disconnect();cache.clear();canvas.remove()
   document.removeEventListener('pointermove',track);document.removeEventListener('visibilitychange',resume)
   low.removeEventListener('change',resume)

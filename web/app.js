@@ -12,7 +12,7 @@ const round=(go,k,title,cls='')=>`<button data-go="${go}" title="${title}" aria-
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const row=(...items)=>'<div class="row">'+items.join('')+'</div>'
 const bar=(...items)=>'<div class="bar">'+items.join('')+'</div>'
-let cfg={who:0,theme:0,fav:[],recent:[],reports:[],tracks:{},still:matchMedia('(prefers-reduced-motion: reduce)').matches,sound:false,origin:0}
+let cfg={who:0,theme:0,fav:[],recent:[],reports:[],tracks:{},still:matchMedia('(prefers-reduced-motion: reduce)').matches,haptics:true,sound:false,origin:0}
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('path2')||'{}'))}catch{}
 function save(){try{localStorage.setItem('path2',JSON.stringify(cfg))}catch{note('本机存储空间不足，本次更改无法保留')}}
 let timer,spirit,place=null,start=P[cfg.origin],route=null,step=-1,mode='home',isOrigin=false,results=[],query='',category='',cam=false,stream,request=0,overview=false
@@ -38,7 +38,31 @@ function silence(){native?.stopSpeech?.();window.speechSynthesis?.cancel()}
 function speak(t){if(!cfg.sound)return
  if(native?.speak){native.speak(t);return}
  if(window.speechSynthesis){speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(t);u.lang='zh-CN';speechSynthesis.speak(u)}}
-function play(action){if(!cfg.still)spirit?.play(action)}
+function play(action){if(!cfg.still&&!low)spirit?.play(action)}
+function signal(action,then){if(!cfg.still&&!low)spirit?.signal(action,then)}
+function buzz(event){
+ if(!cfg.haptics)return
+ if(native?.haptic)native.haptic(event)
+ else navigator.vibrate?.(event==='stop'?[26,60,26]:18)
+}
+let marker=null
+function accompany(safe){
+ if(!safe){
+  if(marker){marker=null;play('wait')}
+  return
+ }
+ const now=pos.time,at=guidance.progress
+ if(!Number.isFinite(at))return
+ if(!marker||now-marker.time>9000||at<marker.at-3){
+  marker={time:now,at};play('wait');return
+ }
+ const elapsed=(now-marker.time)/1000,delta=at-marker.at
+ if(elapsed>=1.5&&delta>=2.5){
+  if(delta/elapsed<3.6)play(delta/elapsed>1.75?'brisk':'lead')
+  else play('wait')
+  marker={time:now,at}
+ }
+}
 function theme(){
  $('main').className=art[cfg.theme]+(cam?' camera':'')
  $('#map').src='art/'+art[cfg.theme]+'.webp'
@@ -116,10 +140,11 @@ function plan(){
  if(!route){mode='blocked';draw();return}
  mode='plan'
  track=cfg.tracks[key()]||cfg.tracks[place.id+'-'+start.id]?.slice().reverse()||null
- draw();play('guide')
+ draw();play('idle')
 }
 function key(){return start.id+'-'+place.id}
 function home(){
+ play('idle')
  blocked.clear();closedEdges.clear();previewBlock=null;close();stopCamera();stopLive();place=null;route=null;step=-1;mode='home';isOrigin=false;overview=false;draw()
 }
 function back(){
@@ -138,8 +163,12 @@ function advance(i){
  }
  mode='walk';step=i;draw()
  const t=route.steps[i].text
- if(live)return
- play(t.includes('左')?'left':t.includes('右')?'right':i===0?'fly':'guide');speak(t)
+ if(live){play('wait');return}
+ const turn=t.includes('左')?'left':t.includes('右')?'right':''
+ if(i===route.steps.length-1)play('check')
+ else if(turn){signal(turn,'lead');buzz('turn')}
+ else play('lead')
+ speak(t)
 }
 function search(origin=false,q='',cat=''){
  query=q;category=cat;isOrigin=origin
@@ -164,14 +193,16 @@ function detail(){
  $('#photo').onchange=e=>{const f=e.target.files[0];if(f){const local=$('#local');local.hidden=false;local.src=URL.createObjectURL(f);local.onload=()=>URL.revokeObjectURL(local.src)}}
 }
 function cast(){
- show('同行花灵','<p>轻触地图上的花灵，或长按试试。更换同伴会保留行程。</p><div class="cast">'+names.map((n,i)=>btn('who',`<img src="characters/${i}.webp">${n}`,cfg.who===i?'primary':'',i)).join('')+'</div><h3>互动</h3>'+row(btn('act','招手','','wave'),btn('act','接花瓣','','petal'),btn('act','飞行','','fly')))
+ show('同行花灵','<p>轻触地图上的花灵，或长按试试。更换同伴会保留行程。</p><div class="cast">'+names.map((n,i)=>btn('who',`<img src="characters/${i}.webp">${n}`,cfg.who===i?'primary':'',i)).join('')+'</div><h3>互动</h3>'+row(btn('act','招手','','wave'),btn('act','接花瓣','','petal'),btn('act','飞行','','fly'))+
+ '<h3>带路动作预览</h3>'+row(btn('act','转身带路','','lead'),btn('act','快步','','brisk'),btn('act','停等','','wait'))+
+ row(btn('act','回头看看','','check'),btn('act','面向我','','idle')))
 }
 function more(){
  show('我的锦城',row(btn('favorites','收藏地点'),btn('history','最近查看'),btn('cast','花灵'))+
  (place?btn('common','设为常用起点 · '+place.name,'item')+btn('detail','查看目的地与楼内提示','item')+btn('report','纠错或反馈道路封闭','item')+btn('home','结束并回到首页','item'):'')+
  (low?'<p>正在省电，花灵动作已暂停。</p>':'')+'<h3>偏好</h3><p>常用起点　'+P[cfg.origin].name+'</p>'+row(...themes.map((t,i)=>btn('theme',t,cfg.theme===i?'primary':'',i)))+
- [['still','减少动态效果'],['sound','语音播报（需系统语音支持）']].map(([k,t])=>`<label class="item"><span class="grow">${t}</span><input type="checkbox" data-setting="${k}" ${cfg[k]?'checked':''}></label>`).join('')+
- (location.protocol!=='file:'?btn('field','实地核验与试走记录','item'):'')+btn('install','安装与离线使用','item')+btn('packages','入口与通行资料','item')+btn('survey',record?'正在记录 · 点击查看':'定位与实走轨迹','item')+btn('reports','本地反馈 · '+cfg.reports.length,'item')+btn('help','使用帮助与权限','item')+'<p>AR 锦城引路　0.9.1 · 非官方校园导览<br>© OpenStreetMap contributors · ODbL<br>https://www.openstreetmap.org/copyright<br>沙盘依据校园资料制作，未完成实地标定。</p>')
+ [['still','减少动态效果'],['haptics','路口振动提醒（设备支持时）'],['sound','语音播报（需系统语音支持）']].map(([k,t])=>`<label class="item"><span class="grow">${t}</span><input type="checkbox" data-setting="${k}" ${cfg[k]?'checked':''}></label>`).join('')+
+ (location.protocol!=='file:'?btn('field','实地核验与试走记录','item'):'')+btn('install','安装与离线使用','item')+btn('packages','入口与通行资料','item')+btn('survey',record?'正在记录 · 点击查看':'定位与实走轨迹','item')+btn('reports','本地反馈 · '+cfg.reports.length,'item')+btn('help','使用帮助与权限','item')+'<p>AR 锦城引路　0.9.2 · 非官方校园导览<br>© OpenStreetMap contributors · ODbL<br>https://www.openstreetmap.org/copyright<br>沙盘依据校园资料制作，未完成实地标定。</p>')
 }
 function help(){
  show('使用帮助',`<h3>先选地点，再选起点</h3><p>双指缩放、拖动沙盘，或按课程代码搜索。地点页可收藏或查看楼内线索。在路线页点击起点即可更换。行走时按路口手动翻步，走错时从附近地标重新规划。</p>
@@ -238,6 +269,7 @@ function stopGps(){
  watch=null;locating=false;pos=null;headingTime=0
 }
 function stopLive(){
+ marker=null
  if((live||usingOSM)&&!record)stopGps()
  live=false;inspected=null;guidance=null;matching=null;track=null;usingOSM=false;spoken='';silence()
 }
@@ -259,10 +291,13 @@ function followGPS(){
    note('已重新规划至地标附近的路线');spoken=''
   }
  }
- const cue=guidance.pause?'请停下核对地标':guidance.arriving?'请核对门牌':guidance.distance<20&&guidance.turn?'前方路口'+guidance.turn:''
+ const cue=guidance.pause||guidance.uncertain?'请停下核对地标':guidance.arriving?'请核对门牌':guidance.distance<20&&guidance.turn?'前方路口'+guidance.turn:''
  if(cue!==spoken&&cue){
   speak(cue)
-  play(cue.includes('左')?'left':cue.includes('右')?'right':'curious')
+  marker=null
+  const turn=cue.includes('左')?'left':cue.includes('右')?'right':''
+  if(turn&&canPoint()&&Date.now()-headingTime<2500){signal(turn,'wait');buzz('turn')}
+  else{play('check');buzz('stop')}
  }
  spoken=cue
 }
@@ -302,6 +337,7 @@ function updateStatus(){
  const g=guidance,good=live&&g&&reliable()
  if(live&&!cam)paintGPS($('#gpsmap'),track||[],reliable()?pos:null,Date.now()-headingTime<4000?heading:null)
  const safe=good&&!g.pause&&!g.arriving&&!g.uncertain&&canPoint()
+ if(live)accompany(safe&&!spoken&&Date.now()-headingTime<2500)
  const d=good?Math.round(g.distance):0
  if($('#liveHeading'))$('#liveHeading').textContent=!good?'等待室外定位':g.pause||(
   g.arriving?'请核对入口':g.uncertain?'停步核对现场标志':g.turn?d+' 米后'+g.turn:'沿路前行约 '+d+' 米')
@@ -323,7 +359,7 @@ async function camera(){
  try{
   const media=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false})
   if(token!==request){media.getTracks().forEach(t=>t.stop());return}
-  stream=media;$('video').srcObject=media;cam=true;$('#compass').hidden=$('video').hidden=false;draw(false);play('guide')
+  stream=media;$('video').srcObject=media;cam=true;$('#compass').hidden=$('video').hidden=false;draw(false)
  }catch{if(token===request)note('相机不可用，请检查权限。可继续按地图走。')}
 }
 function canPoint(){
@@ -337,7 +373,7 @@ function ar(){
  if(!canPoint()){note('请先核对路段，台阶和过街处暂停指引');return}
  if(!native||!live||!reliable()||!guidance||guidance.arriving||guidance.pause||guidance.uncertain||Date.now()-headingTime>2500){note('请停步，确认设备方向和室外定位稳定');return}
  if(guidance.distance<Math.max(10,pos.accuracy*2)){note('距转弯或终点过近，请直接核对地标');return}
- close();stopCamera();native.selectCharacter(cfg.who);native.openAR(guidance.bearing,guidance.distance,place.name)
+ close();stopCamera();native.selectCharacter(cfg.who);native.prepareGuide?.(inspected?.steps?.[step]?.text||'',!!(cfg.still||low),!!cfg.haptics);native.openAR(guidance.bearing,guidance.distance,place.name)
 }
 function leave(){
  resumeGPS=resumeGPS||locating
@@ -376,7 +412,7 @@ function run(go,id){
  case 'minus':zoom(.76);break
  case 'theme':case 'sun':cfg.theme=go==='sun'?(cfg.theme+1)%3:i;save();draw(false);close();break
  case 'cast':cast();break
- case 'who':cfg.who=i;save();spirit?.setCharacter(i);close();draw(false);play('wave');note(names[i]+'　'+voices[i]);break
+ case 'who':cfg.who=i;save();spirit?.setCharacter(i);close();draw(false);if(mode==='walk')signal('wave','wait');else play('wave');note(names[i]+'　'+voices[i]);break
  case 'act':close();if(cfg.still)note('请先在偏好里关闭减少动态效果');else play(id);break
  case 'search':search();break
  case 'history':search(false,'','最近');break
@@ -427,7 +463,7 @@ function run(go,id){
  case 'cancelBlock':previewBlock=null;draw();break
  case 'block':if(previewBlock){blocked.set(previewBlock.key,previewBlock);plan()}break
  case 'unblock':blocked.delete(id);close();plan();break
- case 'lost':show('重新找路','<p>先停下，核对最近的门牌。若道路封闭，请遵照现场指示。</p>'+btn('avoid','避开封闭路段','item')+btn('origin','从附近地标重新规划','item')+btn('report','记录封路或信息有误','item')+btn('steps','回看全部步骤','item'));break
+ case 'lost':play('check');show('重新找路','<p>先停下，核对最近的门牌。若道路封闭，请遵照现场指示。</p>'+btn('avoid','避开封闭路段','item')+btn('origin','从附近地标重新规划','item')+btn('report','记录封路或信息有误','item')+btn('steps','回看全部步骤','item'));break
  case 'onward':start=place;home();search();break
  case 'report':report();break
  case 'store':cfg.reports.unshift({name:place.name,date:new Date().toLocaleDateString(),kind:$('#kind').value,text:$('#desc').value});save();reports();break
@@ -535,7 +571,7 @@ function followInspected(i){
  if(i>=r.steps.length){advance(route.steps.length);return}
  inspected=r
  step=i;mode='walk';live=true;track=r.points
- draw();speak(r.steps[i].text);play('guide')
+ draw();speak(r.steps[i].text);play('wait')
 }
 function showInspected(){
  const item=inspected.steps[step],n=inspected.steps.length

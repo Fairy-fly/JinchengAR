@@ -30,7 +30,7 @@ pwsh -File .\build.ps1
 
 ## 正式签名及备份
 
-在本次构建的 Windows 用户下运行以下命令。正式 APK 版本为 0.9.1，versionCode 为 3，包名 cn.jincheng.guide。脚本只在本机签名，不会上传或发布。
+在本次构建的 Windows 用户下运行以下命令。正式 APK 版本为 0.9.2，versionCode 为 4，包名 cn.jincheng.guide。脚本只在本机签名，不会上传或发布。
 
 ~~~powershell
 pwsh -File .\release.ps1
@@ -65,3 +65,12 @@ Android 16 AOSP 模拟器对 0.9.1 的回归覆盖了以下场景。
 - 使用虚拟后摄的调试包验证相机拒绝后可重试、首次授予权限后持续取景、返回后释放。模拟位置授权后系统 GPS 订阅生效且收到输入。没有用模拟坐标验证现场可达性。
 - 通过正式签名构建打开现场验收页并点击返回地图。系统无离线中文语音时显示文字提示。最后一版在模拟断电、12% 电量下显示省电提示。
 - 不包含真实户外 GNSS 误差、行走精度、磁干扰、ARCore 平面质量、真实离线语音播放或长期耗电测试。
+
+
+## 0.9.2 原生方向核对与同伴
+
+- 新增 Jincheng.prepareGuide(landmark, reducedMotion, haptics)，可在 openAR 前传入当前路段的地标说明及两个布尔偏好。地标来自路书，由使用者与现场标志人工对照。Jincheng.haptic(event) 支持 turn、stop 和 align，使用系统触觉反馈，间隔至少 750 毫秒。系统关闭触感或无硬件时继续显示文字。
+- 到安全处后点击“我已停稳”。只有朝向、位置与跟踪稳定，且镜头与目标方位相差不超过 15 度、找到合理的水平面时才显示箭头。轻微抖动采用 23 度退出阈值。移动或信号不可靠时隐藏方向。本人确认后返回，arClosed.confirmed 不能当作自动抵达或路段已核验的证据。
+- 使用 ARCore 投影计算脚下位置与角色大小。每次只解码一帧，位图缓存上限 1.5 MiB，另有当前画面和解码临时开销。全身花灵转身后沿箭头向前约 0.65 米，停下回望。图像是随地面投影变化的角色序列帧。省电与减少动态效果时显示静态背影，缺帧时退回站姿。未安装或不兼容 AR 服务时立即返回普通引导。
+- 测试命令为 pwsh -File .\test.ps1。只需验证角色绘制时，先完成一次常规构建，再运行 pwsh -File .\tests\preview.ps1。它会创建独立调试包 .deps/preview/out/JinchengAR.apk，与正式包分离。使用 adb install -r 安装该调试包后可运行 adb shell am start -S -n cn.jincheng.renderfixture/cn.jincheng.guide.GuidePreview --ei ms 3820 查看回望帧。去掉末尾的 --ei ms 3820 即可循环播放。
+- Android 16 模拟器已验证六位花灵在模拟坐标上的绘制，独立调试包调用实际的 GuideActivity 时，缺少 AR 服务会返回错误并退出核对页。真机平面识别、注册精度、振动手感和步行效果仍需实测。

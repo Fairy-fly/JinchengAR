@@ -9,7 +9,7 @@ js=['const assets='+json.dumps(data)]
 for name,deps,keys in [('data/campus.js','',''),('data/outdoor.js','','outdoor,targets,lines,boundary,shapes'),('data/verified.js','','verifiedNetwork'),('map.js','','focus,zoom'),('icons.js','','icon'),('geo.js','','vector,length,tracker,valid,check'),('gpsmap.js','lines,boundary,shapes','paintGPS'),('characters/index.js','','createSpirit'),('app.js','verifiedNetwork,focus,zoom,icon,valid,check,tracker,length,vector,paintGPS','')]:
  src=re.sub('^import .*$','',read(name),flags=re.M).replace('export ','')
  src=re.sub('^\\{lines,boundary\\}$','',src,flags=re.M)
- src=src.replace("new URL('./'+i+'/'+n+'.webp',import.meta.url).href","assets['characters/'+i+'/'+n+'.webp']")
+ src=src.replace("new URL((n<0?'./rear/':'./')+i+'/'+Math.abs(n)+'.webp',import.meta.url).href","assets['characters/'+(n<0?'rear/':'')+i+'/'+Math.abs(n)+'.webp']")
  src=src.replace("import('./characters/index.js')","Promise.resolve(modules)").replace("import('./data/outdoor.js')","Promise.resolve(modules)")
  src=src.replace("if('serviceWorker' in navigator&&!native)","if(false)").replace("navigator.serviceWorker?.addEventListener","null?.addEventListener")
  src=src.replace("src='art/'+art[cfg.theme]+'.webp'","src=assets['art/'+art[cfg.theme]+'.webp']").replace('src="characters/${cfg.who}-face.webp"','src="${assets[\'characters/\'+cfg.who+\'-face.webp\']}"').replace('src="characters/${i}.webp"','src="${assets[\'characters/\'+i+\'.webp\']}"').replace('src="art/${src}.webp"','src="${assets[\'art/\'+src+\'.webp\']}"')

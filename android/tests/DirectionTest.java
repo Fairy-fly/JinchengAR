@@ -29,7 +29,35 @@ public class DirectionTest {
         check(n.update(950,0,0));
         check(Math.abs(Math.sin(n.yaw(0)))<Math.sin(Math.toRadians(.2)));
         check(!n.update(1600,0,0));
+        GuideMotion m=new GuideMotion();
+        check(m.check(100,0,0,354,6)==GuideMotion.HOLD);
+        check(m.check(800,.02,0,0,0)==GuideMotion.ALIGN);
+        check(m.check(900,.02,0,2,-2)==GuideMotion.ALIGN);
+        check(m.check(1000,.23,0,2,-2)==GuideMotion.HOLD);
+        check(m.check(1800,.24,0,2,-2)==GuideMotion.ALIGN);
+        check(m.check(2000,.25,0,42,-42)==GuideMotion.LEFT);
+        check(m.check(2200,.25,0,326,34)==GuideMotion.RIGHT);
+        check(m.check(2400,.25,0,0,0)==GuideMotion.HOLD);
+        check(m.check(3300,.25,0,0,0)==GuideMotion.ALIGN);
+        check(m.check(3400,.25,0,Double.NaN,Double.NaN)==GuideMotion.WAIT);
+        check(m.check(3500,.25,0,0,0)==GuideMotion.HOLD);
+        check(GuideMotion.frame(0,false)==1);
+        check(GuideMotion.frame(999,false)==13);
+        check(GuideMotion.frame(1000,false)==14);
+        check(GuideMotion.frame(2299,false)==29);
+        check(GuideMotion.frame(2300,false)==30);
+        check(GuideMotion.frame(3400,false)==41);
+        check(GuideMotion.frame(5500,false)==42);
+        check(GuideMotion.progress(500,false)==0);
+        check(GuideMotion.progress(1800,false)>.5f);
+        check(GuideMotion.progress(2400,false)==1);
+        check(GuideMotion.progress(0,true)==1);
+        for(int i=0;i<30000;i+=25){
+            check(GuideMotion.frame(i,true)==42);
+            check(GuideMotion.frame(i,false)>=1&&GuideMotion.frame(i,false)<=53);
+        }
         System.out.println(checks+" direction checks passed");
     }
 }
+
 

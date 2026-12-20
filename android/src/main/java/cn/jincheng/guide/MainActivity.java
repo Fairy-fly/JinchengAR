@@ -25,6 +25,9 @@ public final class MainActivity extends Activity implements LocationListener {
     private PermissionRequest capture;
     private Intent guide;
     private int asking,character;
+    private final Haptics haptics=new Haptics();
+    private String landmark="";
+    private boolean reduced,vibrate=true;
     private String pendingJson;
     private ValueCallback<Uri[]> fileCallback;
     private float declination;
@@ -160,14 +163,27 @@ public final class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public void selectCharacter(int index){
             if(index>=0&&index<=5)runOnUiThread(()->character=index);
         }
+        @JavascriptInterface public void haptic(String event){
+            runOnUiThread(()->{if(active)haptics.cue(web,event);});
+        }
+        @JavascriptInterface public void prepareGuide(String cue,boolean still,boolean feedback){
+            runOnUiThread(()->{
+                String text=cue==null?"":cue.trim().replaceAll("[\\p{Cntrl}]"," ");
+                landmark=text.substring(0,Math.min(48,text.length()));
+                reduced=still;vibrate=feedback;
+            });
+        }
         @JavascriptInterface public void openAR(double bearing,double distance,String label){
 
             runOnUiThread(()->{
+                String cue=landmark;
+                landmark="";
                 if(!active||guide!=null||arActive||capture!=null||asking!=0||!Double.isFinite(bearing)||
                    !Double.isFinite(distance)||!canGuide(distance)){
                     error("ar","请先在室外停步，等待精确定位并确认下一点距离足够");return;
                 }
                 guide=new Intent(MainActivity.this,GuideActivity.class).putExtra("bearing",(float)Direction.wrap(bearing))
+                    .putExtra("landmark",cue).putExtra("reduced",reduced).putExtra("haptics",vibrate)
                     .putExtra("distance",(float)distance).putExtra("character",character).putExtra("label",label).putExtra("declination",declination);
                 resolveRequests();
             });
@@ -255,7 +271,7 @@ public final class MainActivity extends Activity implements LocationListener {
         if(req==3){
             arActive=false;fix=null;
             if(data!=null&&data.hasExtra("error"))error("ar",data.getStringExtra("error"));
-            else send("arClosed");
+            else send("arClosed","confirmed",result==RESULT_OK&&data!=null&&data.getBooleanExtra("confirmed",false));
         }
     }
     @Override public void onLocationChanged(Location loc){
@@ -318,5 +334,6 @@ public final class MainActivity extends Activity implements LocationListener {
         super.onDestroy();
     }
 }
+
 
 

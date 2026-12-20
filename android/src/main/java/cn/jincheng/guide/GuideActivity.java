@@ -21,7 +21,17 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
     private Session session;
     private Compass compass;
     private GLSurfaceView surface;
-    private Layer layer;
+    private GuideLayer layer;
+    private Button confirm;
+
+    private final Haptics haptics=new Haptics();
+    private final GuideMotion motion=new GuideMotion();
+    private volatile boolean stopped;
+    private boolean reduced,vibrate;
+    private long animationStart,firstShown;
+    private String landmark;
+    private volatile long latestGuidance;
+    private boolean ready;
     private TextView status;
     private float bearing;
     private Anchor anchor;
@@ -38,7 +48,11 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
             if(!running||failed)return;
             long now=SystemClock.elapsedRealtime();
             if(now-entered>limit){fail("方向核对已结束，请重新确认位置");return;}
-            if(now-freshFrame>750){layer.xy=null;layer.invalidate();}
+            if(!stopped&&now-entered>10000){fail("请先停稳并重新确认位置");return;}
+            if(now-freshFrame>500||!currentHeading(now)){
+                if(firstShown>0)status.setText("正在重新核对位置和朝向");
+                hideGuidance();
+            }
             if(now-freshFrame>4000){fail("相机画面暂停，请回到路线重试");return;}
             handler.postDelayed(this,250);
         }
@@ -52,27 +66,6 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
     private static final float[] ARROW={0,.48f,.36f,.05f,.13f,.1f,.13f,-.42f,-.13f,-.42f,-.13f,.1f,-.36f,.05f};
 
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
-    private final class Layer extends View {
-        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Path arrow=new Path();
-        float[] xy;
-        Layer(){super(GuideActivity.this);}
-        @Override protected void onDraw(Canvas c){
-            if(xy==null)return;
-            arrow.reset();
-            arrow.moveTo(xy[0],xy[1]);
-            for(int i=2;i<xy.length;i+=2)arrow.lineTo(xy[i],xy[i+1]);
-            arrow.close();
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0xff12a389);
-            c.drawPath(arrow,paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeJoin(Paint.Join.ROUND);
-            paint.setStrokeWidth(dp(3));
-            paint.setColor(Color.WHITE);
-            c.drawPath(arrow,paint);
-        }
-    }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -89,35 +82,94 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         surface.setPreserveEGLContextOnPause(true);
         surface.setRenderer(this);
         root.addView(surface);
-        layer=new Layer();
-        root.addView(layer);
-        status=new TextView(this);
-        status.setPadding(dp(18),dp(16),dp(18),dp(16));
-        status.setGravity(Gravity.CENTER);
-        status.setTextSize(17);
-        status.setTextColor(Color.WHITE);
-        status.setText("请停在安全处，等待相机与罗盘校准");
-        LinearLayout ribbon=new LinearLayout(this);
-        ribbon.setGravity(Gravity.CENTER_VERTICAL);
-        ribbon.setBackgroundColor(0xda143b39);
-        status.setBackgroundColor(Color.TRANSPARENT);
         int index=getIntent().getIntExtra("character",0);
-        try(java.io.InputStream stream=getAssets().open("characters/"+index+"-face.webp")){
-            ImageView face=new ImageView(this);
-            face.setImageBitmap(BitmapFactory.decodeStream(stream));
-            face.setContentDescription("随行伙伴");
-            ribbon.setPadding(dp(12),0,0,0);
-            ribbon.addView(face,dp(62),dp(62));
-        }catch(java.io.IOException ignored){}
-        ribbon.addView(status,new LinearLayout.LayoutParams(0,-2,1));
+        landmark=getIntent().getStringExtra("landmark");
+        if(landmark==null)landmark="";
+        vibrate=getIntent().getBooleanExtra("haptics",true);
+        boolean low=new PowerWatch(this,v->{}).read();
+        reduced=low||getIntent().getBooleanExtra("reduced",false)||
+            !android.animation.ValueAnimator.areAnimatorsEnabled();
+        limit=low?15000:30000;
+        layer=new GuideLayer(this,index,reduced);
+        root.addView(layer);
+        LinearLayout ribbon=new LinearLayout(this);
+        ribbon.setOrientation(LinearLayout.VERTICAL);
+        ribbon.setBackgroundColor(0xed103934);
+        ribbon.setPadding(dp(18),dp(16),dp(18),dp(14));
+        TextView title=new TextView(this);
+        title.setTextColor(0xffb4f4da);
+        title.setTextSize(14);
+        title.setMaxLines(2);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        String route="下一点约 "+Math.round(getIntent().getFloatExtra("distance",0))+" 米";
+        title.setText(landmark.isEmpty()?route:route+" · 核对 "+landmark);
+        ribbon.addView(title);
+        status=new TextView(this);
+        status.setPadding(0,dp(5),0,0);
+        status.setTextSize(18);
+        status.setTextColor(Color.WHITE);
+        status.setText("请先停在安全处，切勿边走边看");
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        ribbon.addView(status);
         root.addView(ribbon,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
-        Button exit=new Button(this);
-        exit.setText("结束方向核对，返回路线");
+
+        LinearLayout footer=new LinearLayout(this);
+        footer.setOrientation(LinearLayout.VERTICAL);
+        footer.setPadding(dp(14),dp(10),dp(14),dp(14));
+        footer.setBackgroundColor(0xe6103934);
+        TextView hint=new TextView(this);
+        hint.setText("请自行核对现场标志，收起手机后再走");
+        hint.setTextSize(13);
+        hint.setTextColor(Color.WHITE);
+        hint.setGravity(Gravity.CENTER);
+        hint.setPadding(0,0,0,dp(6));
+        footer.addView(hint);
+        LinearLayout actions=new LinearLayout(this);
+        Button exit=action("返回地图",0xff264f48,Color.WHITE);
         exit.setOnClickListener(v->finish());
-        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,dp(58),Gravity.BOTTOM);
-        lp.setMargins(dp(16),0,dp(16),dp(20));
-        root.addView(exit,lp);
+        actions.addView(exit,new LinearLayout.LayoutParams(0,dp(52),1));
+        confirm=action("我已停稳",0xffb7f4d7,0xff0c4236);
+        confirm.setOnClickListener(v->{
+            if(!stopped){
+                stopped=true;
+                if(vibrate)haptics.cue(v,"stop");
+                hideGuidance();
+                status.setText("原地缓慢转动手机，等待方向稳定");
+            }else if(ready&&running&&!failed&&SystemClock.elapsedRealtime()-latestGuidance<=300&&currentHeading(SystemClock.elapsedRealtime())){
+                setResult(RESULT_OK,new Intent().putExtra("confirmed",true));
+                finish();
+            }else hideGuidance();
+        });
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(52),1.3f);
+        lp.leftMargin=dp(10);
+        actions.addView(confirm,lp);
+        footer.addView(actions);
+        root.addView(footer,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
         setContentView(root);
+    }
+    private Button action(String text,int color,int foreground){
+        Button button=new Button(this);
+        android.graphics.drawable.GradientDrawable background=new android.graphics.drawable.GradientDrawable();
+        background.setCornerRadius(dp(20));background.setColor(color);
+        button.setBackground(background);
+        button.setPadding(dp(4),0,dp(4),0);
+        button.setTextColor(foreground);button.setTextSize(16);
+        button.setText(text);
+        button.setHapticFeedbackEnabled(vibrate);
+        return button;
+    }
+    private boolean currentHeading(long now){
+        Compass.Reading seed=compass.latest;
+        return seed!=null&&seed.cameraFacing&&now-seed.timestamp<=400;
+    }
+    private void hideGuidance(){
+        layer.clear();
+        firstShown=0;
+        ready=false;
+        if(stopped&&confirm.isEnabled()){
+            confirm.setText("正在对准");
+            confirm.setEnabled(false);confirm.setAlpha(.6f);
+        }
     }
     private void fail(String text){
         if(failed)return;
@@ -146,7 +198,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
             }
             session.resume();
             if(!compass.start()){session.pause();fail("设备缺少方向传感器，请使用地图");return;}
-            limit=new PowerWatch(this,low->{}).read()?15000:30000;
+
             freshFrame=entered=SystemClock.elapsedRealtime();
             running=true;
             handler.postDelayed(watchdog,250);
@@ -155,7 +207,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
     }
     @Override public void onPause(){
         handler.removeCallbacks(watchdog);
-        layer.xy=null;layer.invalidate();
+        hideGuidance();
         surface.onPause();
         compass.stop();
         clearAnchor();
@@ -163,6 +215,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         super.onPause();
     }
     @Override public void onDestroy(){
+        layer.close();
         if(session!=null)session.close();
         super.onDestroy();
     }
@@ -194,14 +247,14 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         width=w;height=h;glViewport(0,0,w,h);
     }
     @Override public void onDrawFrame(GL10 g){
-        if(!running||failed)return;
+        if(!running||failed||texture==0||width==0||height==0)return;
         try{
             session.setDisplayGeometry(getWindowManager().getDefaultDisplay().getRotation(),width,height);
             session.setCameraTextureName(texture);
             Frame frame=session.update();
             if(frame.getTimestamp()==0||lastFrameTimestamp==frame.getTimestamp())return;
             lastFrameTimestamp=frame.getTimestamp();
-            if(SystemClock.elapsedRealtime()-freshFrame>750){north.reset();clearAnchor();}
+            if(SystemClock.elapsedRealtime()-freshFrame>500){north.reset();motion.reset();clearAnchor();}
             freshFrame=SystemClock.elapsedRealtime();
             frame.transformCoordinates2d(Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES,quad,Coordinates2d.TEXTURE_NORMALIZED,coords);
             glUseProgram(program);
@@ -214,24 +267,61 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
             update(frame);
         }catch(Exception|LinkageError e){fail("空间跟踪中断，请使用普通引导");}
     }
-    private void clearAnchor(){if(anchor!=null){anchor.detach();anchor=null;}}
-    private void show(String text,float[] xy){
-        if(previous.equals(text)&&xy==null)return;
-        boolean changed=!previous.equals(text);previous=text;
-        long when=SystemClock.elapsedRealtime();
+    private void clearAnchor(){
+        if(anchor!=null){anchor.detach();anchor=null;}
+        animationStart=0;
+    }
+    private void waitFor(String text){
+        clearAnchor();
+        latestGuidance=0;
+        if(previous.equals(text))return;
+        previous=text;
         runOnUiThread(()->{
             if(!running||failed)return;
-            if(changed)status.setText("下一点约 "+Math.round(getIntent().getFloatExtra("distance",0))+" 米 · 路线参考\n"+text+"\n请站在安全处，收起手机后再行走");
-            if(xy!=null&&SystemClock.elapsedRealtime()-when>220){layer.xy=null;layer.invalidate();return;}
-            layer.xy=xy;layer.invalidate();
+            hideGuidance();
+            status.setText(text);
+            if(stopped)layer.present(null,0,true);
         });
+    }
+    private void present(float[] xy,int frame,long time){
+        previous="";
+        latestGuidance=time;
+        runOnUiThread(()->{
+            if(!running||failed)return;
+            long now=SystemClock.elapsedRealtime();
+            if(now-time>220||!currentHeading(now)||latestGuidance==0){hideGuidance();return;}
+            if(firstShown==0){
+                firstShown=now;
+                if(vibrate)haptics.cue(layer,"align");
+                status.setText("已对准参考方向，请核对现场标志");
+            }
+            if(!ready&&now-firstShown>=900){
+                ready=true;
+                confirm.setEnabled(true);confirm.setAlpha(1);
+                confirm.setText("已核对，返回");
+            }
+            layer.present(xy,frame,false);
+        });
+    }
+    private boolean project(float x,float y,float z){
+        point[0]=vp[0]*x+vp[4]*y+vp[8]*z+vp[12];
+        point[1]=vp[1]*x+vp[5]*y+vp[9]*z+vp[13];
+        point[3]=vp[3]*x+vp[7]*y+vp[11]*z+vp[15];
+        if(!(point[3]>.1f))return false;
+        point[0]=width*(1+point[0]/point[3])/2;
+        point[1]=height*(1-point[1]/point[3])/2;
+        return Float.isFinite(point[0])&&Float.isFinite(point[1]);
     }
     private void update(Frame frame){
         long t=SystemClock.elapsedRealtime();
         Camera cam=frame.getCamera();
+        if(!stopped){
+            if(origin==null&&cam.getTrackingState()==TrackingState.TRACKING)origin=cam.getPose();
+            waitFor("请先停在安全处，切勿边走边看");return;
+        }
         if(cam.getTrackingState()!=TrackingState.TRACKING){
-            trackingSince=0;north.reset();clearAnchor();
-            show("轻轻左右移动手机，扫描有纹理的地面",null);return;
+            trackingSince=0;north.reset();motion.reset();
+            waitFor("轻轻左右移动手机，扫描有纹理的地面");return;
         }
         Pose eye=cam.getPose();
         if(origin==null)origin=eye;
@@ -241,14 +331,22 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         if(trackingSince==0)trackingSince=t;
         Compass.Reading sample=compass.latest;
         if(sample==null||!sample.cameraFacing||t-sample.timestamp>400){
-            north.reset();clearAnchor();show("请斜向前方，远离磁性物体并校准罗盘",null);return;
+            north.reset();motion.reset();waitFor("请斜向前方，远离磁性物体并校准罗盘");return;
         }
         float[] axis=eye.getZAxis();
-        // ARCore camera looks down its local -Z axis. Camera north is yaw 0 in the -Z direction.
         double yaw=Math.toDegrees(Math.atan2(-axis[0],axis[2]));
-        if(Math.hypot(axis[0],axis[2])<.45||!north.update(sample.timestamp,sample.heading,yaw)||
-            t-trackingSince<650){
-            clearAnchor();show("请稳住手机，等待方向稳定",null);return;
+        if(Math.hypot(axis[0],axis[2])<.45||!north.update(sample.timestamp,sample.heading,yaw)||t-trackingSince<650){
+            motion.reset();waitFor("请稳住手机，等待方向稳定");return;
+        }
+        double target=north.yaw(bearing);
+        double error=Direction.delta(Math.toDegrees(target),yaw);
+        int state=motion.check(t,eye.tx(),eye.tz(),yaw,error);
+        if(state!=GuideMotion.ALIGN){
+            if(state==GuideMotion.LEFT||state==GuideMotion.RIGHT){
+                waitFor(Math.abs(error)>160?"请原地缓慢转动镜头，寻找参考方向":
+                    state==GuideMotion.LEFT?"原地向左转动镜头":"原地向右转动镜头");
+            }else waitFor("请站定并稳住手机，保持对准");
+            return;
         }
         if(anchor==null){
             for(HitResult hit:frame.hitTest(width*.5f,height*.61f)){
@@ -263,27 +361,36 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
                 }
             }
         }
-        if(anchor==null){show("让前方两米左右的地面落在画面中央",null);return;}
-        if(anchor.getTrackingState()!=TrackingState.TRACKING){clearAnchor();show("正在重新识别地面",null);return;}
+        if(anchor==null){waitFor("将圆环对准前方约两米的平坦地面");return;}
+        if(anchor.getTrackingState()!=TrackingState.TRACKING){waitFor("正在重新识别地面");return;}
         Pose p=anchor.getPose();
-        double target=north.yaw(bearing);
         float x=(float)Math.sin(target),z=-(float)Math.cos(target);
         cam.getProjectionMatrix(projection,0,.1f,20);
         cam.getViewMatrix(view,0);
         Matrix.multiplyMM(vp,0,projection,0,view,0);
-        float[] xy=new float[ARROW.length];
-        for(int i=0;i<xy.length;i+=2){
+        float[] xy=new float[17];
+        for(int i=0;i<ARROW.length;i+=2){
             float right=ARROW[i],ahead=ARROW[i+1];
-            float[] world={p.tx()+ahead*x-right*z,p.ty()+.02f,p.tz()+ahead*z+right*x,1};
-            Matrix.multiplyMV(point,0,vp,0,world,0);
-            if(point[3]<.1||Math.abs(point[0])>point[3]||Math.abs(point[1])>point[3]*.8){
-                clearAnchor();show("重新对准前方地面",null);return;
+            if(!project(p.tx()+ahead*x-right*z,p.ty()+.02f,p.tz()+ahead*z+right*x)||
+                point[0]<width*.04f||point[0]>width*.96f||point[1]<height*.2f||point[1]>height*.81f){
+                waitFor("请重新对准前方地面");return;
             }
-            xy[i]=width*(1+point[0]/point[3])/2;
-            xy[i+1]=height*(1-point[1]/point[3])/2;
+            xy[i]=point[0];xy[i+1]=point[1];
         }
-        show("箭头仅表示朝向，请核对现场标志",xy);
+        if(animationStart==0)animationStart=t;
+        long elapsed=t-animationStart;
+        float ahead=.05f+.65f*GuideMotion.progress(elapsed,reduced);
+        float fx=p.tx()+ahead*x,fz=p.tz()+ahead*z;
+        if(!project(fx,p.ty(),fz)){waitFor("请重新对准前方地面");return;}
+        xy[GuideLayer.FOOT_X]=point[0];
+        xy[GuideLayer.FOOT_Y]=point[1];
+        if(!project(fx,p.ty()+.78f,fz)){waitFor("请重新对准前方地面");return;}
+        float h=xy[GuideLayer.FOOT_Y]-point[1];
+        h=Math.min(Math.min(h,height*.29f),xy[GuideLayer.FOOT_Y]-height*.18f);
+        h=Math.min(h,Math.min(xy[GuideLayer.FOOT_X],width-xy[GuideLayer.FOOT_X])*2.45f);
+        if(h<height*.08f){waitFor("请重新对准前方地面");return;}
+        xy[GuideLayer.HEIGHT]=h;
+        present(xy,GuideMotion.frame(elapsed,reduced),t);
     }
 }
-
 
