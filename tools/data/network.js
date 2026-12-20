@@ -4,6 +4,7 @@ const lines=[
  '716,641 720,564 720,522 720,480 797,480 848,493',
  '720,564 660,559 592,563 536,548 464,523 422,491 348,443 323,425 300,410 278,393 253,374 228,356 187,325',
  '720,522 675,493 630,452 564,395 523,363 466,321 412,279 386,255 360,230 310,190',
+ '675,493 720,480',
  '630,452 713,391 759,351',
  '564,395 622,345 662,309',
  '523,363 564,331 588,313 613,292 622,285',
@@ -32,7 +33,9 @@ const lines=[
  '187,325 173,394 226,450'
 ]
 const roads=lines.map(line=>line.split(' ').map(pair=>pair.split(',').map((n,i)=>n/(i?720:1000))))
-const nodes=[],edges=[]
+const nodes=[],edges=[],links=[]
+const pointKey=([x,y])=>Math.round(x*1000)+','+Math.round(y*720)
+const edgeKey=(a,b)=>[pointKey(a),pointKey(b)].sort().join('|')
 function node(xy){
  let i=nodes.findIndex(n=>n[0]===xy[0]&&n[1]===xy[1])
  if(i<0){i=nodes.push(xy)-1;edges.push([])}
@@ -43,7 +46,9 @@ for(const line of roads){
  const ids=line.map(node)
  ids.slice(1).forEach((b,i)=>{
   const a=ids[i],d=distance(nodes[a],nodes[b])
-  edges[a].push([b,d]);edges[b].push([a,d])
+  const key=edgeKey(nodes[a],nodes[b])
+  edges[a].push([b,d,key]);edges[b].push([a,d,key])
+  links.push({key,index:links.length,from:nodes[a],to:nodes[b],meters:Math.round(d)})
  })
 }
 // Public approach points keep routes off the water and out of dorm interiors.
@@ -57,22 +62,66 @@ function anchor(p){
  return nodes.reduce((best,n,i)=>distance(n,xy)<distance(nodes[best],xy)?i:best,0)
 }
 const anchors=places.map(anchor)
+// Use nearby diagram landmarks as hints only. They do not imply surveyed roads.
+function landmark(pt){
+ let best=Infinity,name=''
+ for(const p of places){
+  if(p.parentId!=null||['商店','办事'].includes(p.category))continue
+  const d=distance(pt,[p.x,p.y])
+  if(d<best){best=d;name=p.name}
+ }
+ return name
+}
+const labels=new Map()
+for(const l of links){
+ const [a,b]=[l.from,l.to].map(landmark)
+ l.label=a===b?a+'附近':a+'与'+b+'之间'
+ labels.set(l.key,l.label)
+}
+function nearestSegment(x,y,r){
+ if(!Number.isFinite(x)||!Number.isFinite(y))return null
+ let result=null
+ for(const segment of (r?r.segments:links)){
+  const {from:a,to:b}=segment
+  const dx=(b[0]-a[0])*1000,dy=(b[1]-a[1])*720
+  const u=(x-a[0])*1000,v=(y-a[1])*720
+  const t=Math.max(0,Math.min(1,(u*dx+v*dy)/(dx*dx+dy*dy)))
+  const d=Math.hypot(u-dx*t,v-dy*t)
+  if(!result||d<result.distance)result={...segment,distance:d}
+ }
+ return result
+}
 const clean=q=>String(q??'').normalize('NFKC').toUpperCase().replace(/[\s·.\-]/g,'').replace(/幢/g,'栋')
 const terms=places.map(p=>[p.name,...p.aliases,p.category].map(clean))
 function search(q){
  let s=clean(q)
- if(!s)return places.slice()
- const room=s.match(/^([ABCXZD])(?:教)?(\d{3,4})$/)
+ if(!s)return String(q??'').trim()?[]:places.slice()
+ if(/^[ABCXZD]$/.test(s))s+='教'
+ if(/^[0-9]+$/.test(s)&&s!=='59')return []
+ if(/^(?:[东西][园区]?)?\d+(?:栋|号楼)宿舍$/.test(s))s=s.slice(0,-2)
+ if(/^\d+栋洗衣房$/.test(s)&&s!=='22栋洗衣房')return []
+ const room=s.match(/^([ABCXZD])(?:教)?(\d{3,4})(?:室|教室)?$/)
  if(room){
   const p=places[{A:3,B:4,C:5,X:7,Z:8,D:9}[room[1]]],num=room[2]
   return [{...p,room:room[1]+num,location:room[1]+num+' · '+(+num%2?'单号':'双号')+'，请按楼内导视核对教室。'+p.location}]
  }
- const dorm=s.match(/^([东西])?[园区]?(?:宿舍)?(\d+)(?:号楼|栋|号宿舍)$/)
+ const dorm=s.match(/^([东西])?[园区]?(?:宿舍)?(\d+)(?:号楼|栋|号宿舍|号公寓)$/)
  if(dorm)return places.filter(p=>p.category==='宿舍'&&p.name.slice(2)===dorm[2]+'栋'&&(!dorm[1]||p.name[0]===dorm[1]))
  if(s==='南门')return [places[1]]
- return places.map((p,id)=>({p,score:Math.min(...terms[id].map((term,i)=>term===s?(i?1:0):term.startsWith(s)?2:term.includes(s)?3:4))})).filter(r=>r.score<4).sort((a,b)=>a.score-b.score).map(r=>r.p)
+ if(s==='北门')return [places[0]]
+ if(s==='库迪'||s==='库迪咖啡')return [places[46],places[14]]
+ if(s==='一二三食堂'||s==='123食堂')return [96,34,35,36].map(i=>places[i])
+ if(s==='四五食堂'||s==='45食堂')return [97,37,38].map(i=>places[i])
+ if(s==='东区洗衣房')return [places[25],places[26]]
+ if(s==='快递')return [places[21],places[22]]
+ if(s==='自习')return [places[17],places[14],places[16]]
+ if(s==='宿舍')return places.filter(p=>p.category==='宿舍')
+ if(/^([A-Z]|[0-9])/.test(s)&&s.length<2)return []
+ return places.map((p,id)=>({p,score:Math.min(...terms[id].map((term,i)=>term===s?(i?1:0):term.startsWith(s)?2:term.includes(s)&&(!/^\d/.test(s)||!/[0-9]/.test(term[term.indexOf(s)-1]))?3:4))})).filter(r=>r.score<4).sort((a,b)=>a.score-b.score).map(r=>r.p)
 }
-function route(fromId,toId){
+function route(fromId,toId,blocked=[]){
+ const closed=blocked instanceof Set?blocked:new Set(Array.isArray(blocked)?blocked:[])
+ if(!Number.isInteger(fromId)||!Number.isInteger(toId))return null
  const a=places[fromId],b=places[toId]
  if(!a||!b)return null
  const start=anchors[fromId],end=anchors[toId],cost=nodes.map(()=>Infinity),prev=[],seen=new Set()
@@ -83,7 +132,7 @@ function route(fromId,toId){
   if(u<0)return null
   if(u===end)break
   seen.add(u)
-  for(const [v,d] of edges[u])if(cost[u]+d<cost[v]){cost[v]=cost[u]+d;prev[v]=u}
+  for(const [v,d,key] of edges[u])if(!closed.has(key)&&cost[u]+d<cost[v]){cost[v]=cost[u]+d;prev[v]=u}
  }
  const path=[end]
  while(path[0]!==start)path.unshift(prev[path[0]])
@@ -108,7 +157,12 @@ function route(fromId,toId){
   if(steps.length)steps[steps.length-1].meters=Math.round(cost[path[index]??end])-Math.round(cost[path[steps[steps.length-1].index]])
   steps.push({index,text,meters:0})
  })
- return {points,meters,minutes,steps,verified:false}
+ const segments=path.slice(1).map((v,index)=>{
+  const from=points[index],to=points[index+1],key=edgeKey(from,to)
+  const meters=Math.round(cost[v])-Math.round(cost[path[index]])
+  return {key,index,meters,from,to,label:labels.get(key)}
+ })
+ return {points,meters,minutes,steps,segments,verified:false}
 }
-globalThis.Campus={places,search,route,roads}
+globalThis.Campus={places,search,route,roads,nearestSegment}
 })()

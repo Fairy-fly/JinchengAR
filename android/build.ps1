@@ -41,6 +41,8 @@ try {
         New-Item -Force -ItemType Directory "$HOME/.android"|Out-Null
         keytool -genkeypair -keystore $key -storepass android -alias test -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Jincheng Android Test"
     }
+    $target=$apk
+    $apk="$tmp/verified.apk"
     & "$bt/apksigner.bat" sign --v4-signing-enabled false --ks $key --ks-key-alias $alias --ks-pass $pass --out $apk "$tmp/aligned.apk"
     & "$bt/apksigner.bat" verify --verbose $apk
     & "$bt/zipalign.exe" -c -P 16 4 $apk
@@ -59,8 +61,10 @@ try {
         }
         Write-Output "Verified $($files.Count) packaged web files against source."
     } finally {$zip.Dispose()}
-    Get-FileHash $apk|Format-List
+    Move-Item -LiteralPath $apk -Destination $target -Force
+    Get-FileHash $target|Format-List
     if ((Resolve-Path $tmp).Path.StartsWith("$PSScriptRoot\.deps\build-")) {Remove-Item -LiteralPath $tmp -Force -Recurse}
 } finally { Pop-Location }
+
 
 

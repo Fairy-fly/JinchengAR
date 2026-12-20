@@ -1,5 +1,5 @@
 const $=s=>document.querySelector(s),view=$('#view'),plane=$('#terrain')
-let x=0,y=0,w=0,selected=null,from=null,route=null,step=-1,frame=0,animate=0
+let x=0,y=0,w=0,selected=null,from=null,route=null,step=-1,frame=0,animate=0,preview=null
 const points=new Map(),places=Campus.places
 const desktop=()=>innerWidth>=850
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
@@ -40,16 +40,21 @@ function draw(){
    h+=`<circle cx="${u*1000}" cy="${v*720}" r="7" fill="#f58645" stroke="#fff" stroke-width="3"/>`
   }
  }
+ if(preview){
+  const a=[preview.from,preview.to]
+  h+=line(a,'#fffbeb',13)+line(a,'#be3124',7).replace('<polyline','<polyline stroke-dasharray="10 7"')
+ }
  $('#trace').innerHTML=h
 }
-export function focus(p=null,origin=null,path=null,index=-1,overview=false){
+export function focus(p=null,origin=null,path=null,index=-1,overview=false,block=null){
+ preview=block
  selected=p;from=origin;route=path;step=index
  draw()
  const {left,width,height}=dims()
  let u=.5,v=.51,z=overview?Math.min(width*1.04,height/.73):Math.min(1800,Math.max(775,width*1.47))
  if(p){u=p.x;v=p.y;z=Math.max(z,1250)}
  if(path){
-  const a=index<0?path.points:path.points.slice(path.steps[index].index,(path.steps[index+1]?.index??path.points.length)+1)
+  const a=block?[block.from,block.to]:index<0?path.points:path.points.slice(path.steps[index].index,(path.steps[index+1]?.index??path.points.length)+1)
   const xs=a.map(t=>t[0]),ys=a.map(t=>t[1]),range=b=>Math.max(...b)-Math.min(...b)
   u=Math.min(...xs)+range(xs)/2;v=Math.min(...ys)+range(ys)/2
   z=Math.min(index<0?1340:1880,(width-94)/(range(xs)+.008),Math.max(95,height-124)/(.72*range(ys)+.008))
@@ -85,4 +90,4 @@ view.onpointermove=e=>{
 }
 view.onlostpointercapture=view.onpointercancel=view.onpointerup=e=>points.delete(e.pointerId)
 new ResizeObserver(()=>document.documentElement.style.setProperty('--panel',($('section').offsetHeight+20)+'px')).observe($('section'))
-window.addEventListener('resize',()=>focus(selected,from,route,step))
+window.addEventListener('resize',()=>focus(selected,from,route,step,false,preview))

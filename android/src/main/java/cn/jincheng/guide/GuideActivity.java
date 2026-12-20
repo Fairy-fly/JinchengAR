@@ -26,7 +26,23 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
     private float bearing;
     private Anchor anchor;
     private int width,height,texture,program,sampler,position,uv;
-    private boolean running;
+    private volatile boolean running;
+    private final Direction.North north=new Direction.North();
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private volatile long freshFrame;
+    private long lastFrameTimestamp,trackingSince;
+    private int limit;
+    private Pose origin;
+    private final Runnable watchdog=new Runnable(){
+        @Override public void run(){
+            if(!running||failed)return;
+            long now=SystemClock.elapsedRealtime();
+            if(now-entered>limit){fail("方向核对已结束，请重新确认位置");return;}
+            if(now-freshFrame>750){layer.xy=null;layer.invalidate();}
+            if(now-freshFrame>4000){fail("相机画面暂停，请回到路线重试");return;}
+            handler.postDelayed(this,250);
+        }
+    };
     private volatile boolean failed;
     private long entered;
     private String previous="";
@@ -80,7 +96,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         status.setGravity(Gravity.CENTER);
         status.setTextSize(17);
         status.setTextColor(Color.WHITE);
-        status.setBackgroundColor(0xda143b39);
+        status.setText("请停在安全处，等待相机与罗盘校准");
         LinearLayout ribbon=new LinearLayout(this);
         ribbon.setGravity(Gravity.CENTER_VERTICAL);
         ribbon.setBackgroundColor(0xda143b39);
@@ -113,6 +129,10 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
     }
     @Override public void onResume(){
         super.onResume();
+        if(entered!=0){fail("已暂停方向核对，请重新确认位置");return;}
+        if(checkSelfPermission(android.Manifest.permission.CAMERA)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            fail("请先在设置中允许相机权限");return;
+        }
         try{
             if(session==null){
                 if(ArCoreApk.getInstance().checkAvailability(this)!=ArCoreApk.Availability.SUPPORTED_INSTALLED){
@@ -125,13 +145,17 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
                 session.configure(config);
             }
             session.resume();
+            if(!compass.start()){session.pause();fail("设备缺少方向传感器，请使用地图");return;}
+            limit=new PowerWatch(this,low->{}).read()?15000:30000;
+            freshFrame=entered=SystemClock.elapsedRealtime();
             running=true;
-            compass.start();
-            entered=SystemClock.elapsedRealtime();
+            handler.postDelayed(watchdog,250);
             surface.onResume();
         }catch(Exception|LinkageError e){fail("无法开启空间跟踪，请使用普通引导");}
     }
     @Override public void onPause(){
+        handler.removeCallbacks(watchdog);
+        layer.xy=null;layer.invalidate();
         surface.onPause();
         compass.stop();
         clearAnchor();
@@ -175,7 +199,10 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
             session.setDisplayGeometry(getWindowManager().getDefaultDisplay().getRotation(),width,height);
             session.setCameraTextureName(texture);
             Frame frame=session.update();
-            if(frame.getTimestamp()==0)return;
+            if(frame.getTimestamp()==0||lastFrameTimestamp==frame.getTimestamp())return;
+            lastFrameTimestamp=frame.getTimestamp();
+            if(SystemClock.elapsedRealtime()-freshFrame>750){north.reset();clearAnchor();}
+            freshFrame=SystemClock.elapsedRealtime();
             frame.transformCoordinates2d(Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES,quad,Coordinates2d.TEXTURE_NORMALIZED,coords);
             glUseProgram(program);
             glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_EXTERNAL_OES,texture);
@@ -191,30 +218,47 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
     private void show(String text,float[] xy){
         if(previous.equals(text)&&xy==null)return;
         boolean changed=!previous.equals(text);previous=text;
+        long when=SystemClock.elapsedRealtime();
         runOnUiThread(()->{
-            if(changed)status.setText(getIntent().getStringExtra("label")+" · 约"+Math.round(getIntent().getFloatExtra("distance",0))+"米\n"+text+"\n请站在安全处，收起手机后再行走");
+            if(!running||failed)return;
+            if(changed)status.setText("下一点约 "+Math.round(getIntent().getFloatExtra("distance",0))+" 米 · 路线参考\n"+text+"\n请站在安全处，收起手机后再行走");
+            if(xy!=null&&SystemClock.elapsedRealtime()-when>220){layer.xy=null;layer.invalidate();return;}
             layer.xy=xy;layer.invalidate();
         });
     }
     private void update(Frame frame){
         long t=SystemClock.elapsedRealtime();
-        if(t-entered>45000){fail("方向核对已超时，请重新确认路线");return;}
         Camera cam=frame.getCamera();
         if(cam.getTrackingState()!=TrackingState.TRACKING){
-            clearAnchor();show("轻轻左右移动手机，扫描有纹理的地面",null);return;
-        }
-        if(!compass.cameraFacing||t-compass.last>1200){
-            clearAnchor();show("请斜向前方，远离磁性物体并校准罗盘",null);return;
+            trackingSince=0;north.reset();clearAnchor();
+            show("轻轻左右移动手机，扫描有纹理的地面",null);return;
         }
         Pose eye=cam.getPose();
+        if(origin==null)origin=eye;
+        else if(Math.hypot(eye.tx()-origin.tx(),eye.tz()-origin.tz())>1.6){
+            fail("位置发生变化，请停下重新定位");return;
+        }
+        if(trackingSince==0)trackingSince=t;
+        Compass.Reading sample=compass.latest;
+        if(sample==null||!sample.cameraFacing||t-sample.timestamp>400){
+            north.reset();clearAnchor();show("请斜向前方，远离磁性物体并校准罗盘",null);return;
+        }
+        float[] axis=eye.getZAxis();
+        // ARCore camera looks down its local -Z axis. Camera north is yaw 0 in the -Z direction.
+        double yaw=Math.toDegrees(Math.atan2(-axis[0],axis[2]));
+        if(Math.hypot(axis[0],axis[2])<.45||!north.update(sample.timestamp,sample.heading,yaw)||
+            t-trackingSince<650){
+            clearAnchor();show("请稳住手机，等待方向稳定",null);return;
+        }
         if(anchor==null){
             for(HitResult hit:frame.hitTest(width*.5f,height*.61f)){
                 if(!(hit.getTrackable() instanceof Plane))continue;
                 Plane plane=(Plane)hit.getTrackable();
                 Pose p=hit.getHitPose();
                 float drop=eye.ty()-p.ty();
-                if(plane.getType()==Plane.Type.HORIZONTAL_UPWARD_FACING&&plane.isPoseInPolygon(p)
-                     &&drop>.65f&&drop<2.2f&&hit.getDistance()<4){
+                if(plane.getTrackingState()==TrackingState.TRACKING&&plane.getSubsumedBy()==null&&
+                     plane.getType()==Plane.Type.HORIZONTAL_UPWARD_FACING&&plane.isPoseInPolygon(p)&&
+                     drop>.8f&&drop<2.2f&&hit.getDistance()<4&&hit.getDistance()>1.3f){
                     anchor=hit.createAnchor();break;
                 }
             }
@@ -222,9 +266,8 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         if(anchor==null){show("让前方两米左右的地面落在画面中央",null);return;}
         if(anchor.getTrackingState()!=TrackingState.TRACKING){clearAnchor();show("正在重新识别地面",null);return;}
         Pose p=anchor.getPose();
-        float[] forward=eye.getZAxis();
-        double yaw=Math.atan2(-forward[0],forward[2])+Math.toRadians(bearing-compass.heading);
-        float x=(float)Math.sin(yaw),z=-(float)Math.cos(yaw);
+        double target=north.yaw(bearing);
+        float x=(float)Math.sin(target),z=-(float)Math.cos(target);
         cam.getProjectionMatrix(projection,0,.1f,20);
         cam.getViewMatrix(view,0);
         Matrix.multiplyMM(vp,0,projection,0,view,0);
@@ -239,7 +282,8 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
             xy[i]=width*(1+point[0]/point[3])/2;
             xy[i+1]=height*(1-point[1]/point[3])/2;
         }
-        show("请停步核对方向",xy);
+        show("箭头仅表示朝向，请核对现场标志",xy);
     }
 }
+
 

@@ -6,7 +6,7 @@ w=d/'web'
 read=lambda n:(w/n).read_text(encoding='utf-8-sig')
 data={p.relative_to(w).as_posix():'data:image/'+p.suffix[1:]+';base64,'+base64.b64encode(p.read_bytes()).decode() for p in w.rglob('*') if p.suffix in ('.webp','.png')}
 js=['const assets='+json.dumps(data)]
-for name,deps,keys in [('data/campus.js','',''),('data/outdoor.js','','outdoor,targets,lines,boundary,shapes'),('map.js','','focus,zoom'),('icons.js','','icon'),('geo.js','','vector,length,follow,valid,check'),('gpsmap.js','lines,boundary,shapes','paintGPS'),('characters/index.js','','createSpirit'),('app.js','focus,zoom,icon,valid,check,follow,length,vector,paintGPS','')]:
+for name,deps,keys in [('data/campus.js','',''),('data/outdoor.js','','outdoor,targets,lines,boundary,shapes'),('data/verified.js','','verifiedNetwork'),('map.js','','focus,zoom'),('icons.js','','icon'),('geo.js','','vector,length,tracker,valid,check'),('gpsmap.js','lines,boundary,shapes','paintGPS'),('characters/index.js','','createSpirit'),('app.js','verifiedNetwork,focus,zoom,icon,valid,check,tracker,length,vector,paintGPS','')]:
  src=re.sub('^import .*$','',read(name),flags=re.M).replace('export ','')
  src=re.sub('^\\{lines,boundary\\}$','',src,flags=re.M)
  src=src.replace("new URL('./'+i+'/'+n+'.webp',import.meta.url).href","assets['characters/'+i+'/'+n+'.webp']")

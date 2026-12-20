@@ -8,6 +8,8 @@
 
 <img src="docs/QR.png" width="184" alt="扫码打开校园导览">
 
+**[0.9.1 更新与验证记录](docs/UPDATE-0.9.1.md)**　·　封路绕行、路书恢复、路口照片和现场复核工具已加入。现场入口尚未核验。
+
 ## 课前安装
 
 - **iPhone / iPad**　在 Safari 中打开上面的网页。微信内请先复制链接到 Safari。点分享 → 添加到主屏幕 → 添加，如出现「作为网页 App 打开」请开启。回到桌面打开锦城引路，在「我的 → 安装与离线使用」下载完整资源，完成后关网重开试一次。推荐新版 iOS。无需开发账号、数据线或安装 APK。
@@ -41,11 +43,12 @@ python -m http.server 8000 --directory web --bind 127.0.0.1
 访问 http://127.0.0.1:8000/ 。手机访问非本机 HTTP 不具备摄像头和离线安装所需的安全环境，请用上方 HTTPS 地址。
 
 - 修改 tools/data/places.json 或 network.js 后运行 `python tools/data/build.py`。参见 [GPS 数据说明](tools/geo/README.md) 和 [测试记录](docs/TEST.md)。
-- 模型源文件单独提供，下载 [Blender.zip](https://github.com/Fairy-fly/JinchengAR/releases/latest/download/Blender.zip) 并解压到项目根目录。含六位角色和三套校园光照场景。详见 [角色说明](tools/characters/README.md)。运行软件不需要下载模型。仓库直接附上已烘焙的校园图和建筑近景。
+- 模型源文件单独提供，下载 [Blender.zip](https://github.com/Fairy-fly/JinchengAR/releases/download/v0.9.0/Blender.zip) 并解压到项目根目录。含六位角色和三套校园光照场景。详见 [角色说明](tools/characters/README.md)。运行软件不需要下载模型。仓库直接附上已烘焙的校园图和建筑近景。
 - 修改 web 后运行 `python -m pip install pillow`、`python tools/pwa.py` 更新离线清单，再用 `python tools/standalone.py` 生成单文件。发布时将 web 目录内容置于 HTTPS 站点根目录或项目子路径。Android 使用 [构建脚本](android/build.ps1)，自行构建请使用自己的签名。
 - 给 Codex 的交接说明见 [HANDOFF.md](docs/HANDOFF.md)。
 
 ## 许可
 
 代码基于 [MIT](LICENSE)。花灵衍生自 [Fairy-fly 的四时花旅](https://github.com/Fairy-fly/FourSeasonsAR)，花灵及本项目原创沙盘美术按 [CC BY 4.0](web/characters/LICENSE-Art.txt) 使用，请保留[署名与改动说明](web/characters/CREDITS.txt)。校园地点依据项目方提供的《锦城之声》资料和校园示意图整理，原始截图不随项目发布。地理数据库 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，适用 [ODbL 1.0](web/data/OSM-LICENSE.txt)。第三方 SDK 沿用各自许可。
+
 

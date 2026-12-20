@@ -30,7 +30,7 @@ pwsh -File .\build.ps1
 
 ## 正式签名及备份
 
-在本次构建的 Windows 用户下运行以下命令。正式 APK 版本为 0.9.0，versionCode 为 2，包名 cn.jincheng.guide。脚本只在本机签名，不会上传或发布。
+在本次构建的 Windows 用户下运行以下命令。正式 APK 版本为 0.9.1，versionCode 为 3，包名 cn.jincheng.guide。脚本只在本机签名，不会上传或发布。
 
 ~~~powershell
 pwsh -File .\release.ps1
@@ -42,8 +42,17 @@ Get-FileHash .\out\JinchengAR-release.apk
 
 ## 验收和限制
 
-- Android 16 AOSP x86_64 模拟器已安装并冷启动正式签名包。测试签名构建已实测首页、图书馆、去这里、定位系统弹窗、拒绝后按地标出发、系统返回路线页。无相机的模拟器点击「看前方」仍可继续使用路线。
+- Android 16 AOSP x86_64 模拟器已安装并冷启动 0.9.0 正式签名包。测试签名构建已实测首页、图书馆、去这里、定位系统弹窗、拒绝后按地标出发、系统返回路线页。无相机的模拟器点击「看前方」仍可继续使用路线。
 - 手机端还需复测精确／近似定位、拒绝后从设置授权、相机授权、收后台再返回、文档选择器、数次冷启动和实际步行。没有完成真机或现场验证。
 - WebView 只加载 APK 内的 https://appassets.androidplatform.net/index.html 及内部资源，不申请 INTERNET 权限。前台使用定位，退至后台停止订阅。用户导出的坐标、照片可能含个人信息，选择云端文件提供器时文件可能同步。
-- 原生 AR 依赖支持设备、已安装兼容 Google Play AR 服务、相机权限和稳定方向传感器。方向为北起顺时针角，定位后加入磁偏角。箭头用于短时、静止核对一次方向，扫描前方有纹理平地形成近距锚点。定位在 AR 页暂停，45 秒后退回，方向失效或跟踪丢失时隐藏箭头。识别的水平面可能是台面，强磁干扰可能导致误指。请先停在安全处，留意地面和车辆，收起手机再走。无服务时返回路线，不会自动安装服务。
+- 原生 AR 依赖支持设备、已安装兼容 Google Play AR 服务、相机权限和稳定方向传感器。方向为北起顺时针角，定位后加入磁偏角。箭头用于短时、静止核对一次方向，扫描前方有纹理平地形成近距锚点。定位在 AR 页暂停，30 秒后退回（省电时 15 秒），方向失效或跟踪丢失时隐藏箭头。识别的水平面可能是台面，强磁干扰可能导致误指。请先停在安全处，留意地面和车辆，收起手机再走。无服务时返回路线，不会自动安装服务。
 
+
+## 0.9.1 原生接口和方向条件
+
+- 页面仅使用 https://appassets.androidplatform.net/index.html 与同源 field/index.html。系统返回先调用 window.onJinchengBack()，子页没有消费时返回主页。Android 版的 HTML、脚本和图片均为随包文件。
+- Jincheng.startLocation() 和 stopLocation() 控制定位与方向订阅。window.onJincheng(event) 接收 type 为 location、heading、headingLost、weakLocation、power、error、saved 或 arClosed 的消息。位置坐标采用 WGS84，time 为估算 UTC 毫秒时间，accuracy 为米。heading 以度为单位，从正北顺时针计，cameraFacing 为 false 时仅用于地图；headingLost 时必须清空方向。弱定位提示不终止订阅。
+- Jincheng.openAR(bearing, distance, label) 参数为朝下一点的真方位角、下一点实际距离（米）和路线标签。开启前要求精确位置授权、定位年龄不超过 10 秒、精度不大于 15 米，下一点距离至少 10 米且至少为精度的两倍。短距箭头只表示方向。AR 坐标与真北至少连续校准 550 毫秒，罗盘不稳、相机跟踪丢失或画面暂停会隐藏箭头。手机移位超过 1.6 米或切后台后退出核对，回到路线重新定位。阈值为保守的试验值，仍需真机与场地验证。
+- Jincheng.speak(text) 仅选择系统声明支持离线的中文语音，无合适语音时发出 source 为 speech 的错误，请保留文字引导。Jincheng.stopSpeech() 停止播报，切后台也会停播。Jincheng.lowPower() 查询低电量状态，系统开启省电或未充电且电量不高于 20% 时返回 true。应用前台通过 power 事件的 low 字段通知变化，网页可改用静态角色。
+- Jincheng.settings() 打开应用权限管理，selectCharacter(index) 选择核对页同伴，saveJson(text) 通过系统文件选择器导出 JSON。
+- 执行 pwsh -File .\test.ps1 跑纯 Java 方向测试，覆盖跨 0 度、定位过期、目标过近、罗盘突变和采样中断。此测试无法替代实机校准。

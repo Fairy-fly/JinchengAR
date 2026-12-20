@@ -14,6 +14,8 @@ jobs:
       - run: python3 tools/data/build.py
       - run: node tools/data/test.cjs
       - run: node tools/geo/test.mjs
+      - run: node tools/motion.mjs
+      - run: node --test tools/verified/tests/network.test.mjs
       - run: python3 tools/standalone.py
       - uses: actions/upload-artifact@v4
         with:
@@ -34,10 +36,12 @@ jobs:
           if (!(Test-Path "$env:ANDROID_HOME/platforms/android-36/android.jar") -or !(Test-Path "$env:ANDROID_HOME/build-tools/36.0.0/aapt2.exe")) {
             & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" "platforms;android-36" "build-tools;36.0.0"
           }
+      - run: ./android/test.ps1
       - run: ./android/build.ps1
         shell: pwsh
       - uses: actions/upload-artifact@v4
         with:
           name: JinchengAR-Test
           path: android/out/JinchengAR.apk
+
 

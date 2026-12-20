@@ -1,8 +1,21 @@
 const CACHE='jcar-CACHE_TAG',files=/*paths*/
 const essential=files.filter(f=>!/^characters\/\d\//.test(f)||f.endsWith('/1.webp'))
+// The 0.9.0 and 0.9.1 animation frames are byte-identical. Preserve offline
+// installations on upgrade without carrying forward scripts, data or pages.
+const legacy='jcar-e84b3dd12a76'
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(CACHE)
  await c.addAll(essential.map(f=>new Request(f,{cache:'reload'})))
+ if((await caches.keys()).includes(legacy)&&legacy!==CACHE){
+  const old=await caches.open(legacy)
+  const queue=(await old.keys()).filter(r=>/\/characters\/\d\/\d+\.webp$/.test(new URL(r.url).pathname))
+  await Promise.all(Array.from({length:6},async()=>{
+   while(queue.length){
+    const request=queue.shift(),response=await old.match(request)
+    if(response)await c.put(request,response)
+   }
+  }))
+ }
  await self.skipWaiting()
 })()))
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
@@ -11,7 +24,8 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
 })()))
 self.addEventListener('fetch',e=>{
  if(!e.request.url.startsWith(self.registration.scope)||e.request.method!=='GET')return
- const path=e.request.mode==='navigate'?'index.html':e.request
+ const relative=new URL(e.request.url).pathname.slice(new URL(self.registration.scope).pathname.length)
+ const path=e.request.mode==='navigate'?(relative.startsWith('field/')?'field/index.html':'index.html'):e.request
  e.respondWith((async()=>{
  const c=await caches.open(CACHE),old=await c.match(path)
  if(old)return old
