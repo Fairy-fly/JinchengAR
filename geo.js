@@ -19,14 +19,69 @@ export function check(track){
 export function length(track){
  return track.slice(1).reduce((s,p,i)=>s+vector(track[i],p).distance,0)
 }
-export function follow(pos,track,cursor=0){
- let best=Infinity,near=cursor
- for(let i=Math.max(0,cursor-2);i<track.length;i++){
-  const d=vector(pos,track[i]).distance
-  if(d<best){best=d;near=i}
+
+// A guidance session owns its projection and hysteresis; discard on route changes.
+export function tracker(track){
+ const segs=[]
+ let total=0,last=null,lastFix=null,count=0,since=0,offFix=null
+ for(let i=1;i<track.length;i++){
+  const a=track[i-1],b=track[i],{distance:d,bearing}=vector(a,b)
+  if(d<.05)continue
+  segs.push({a,b,d,bearing,at:total})
+  total+=d
  }
- let i=near,off=best>Math.max(23,pos.accuracy*1.6)
- if(!off)while(i<track.length-1&&vector(pos,track[i]).distance<Math.max(13,pos.accuracy))i++
- const goal=track[i],v=vector(pos,goal)
- return {...v,near,goal,off,remaining:v.distance+length(track.slice(i)),arriving:!off&&i===track.length-1&&v.distance<=Math.max(9,pos.accuracy)}
+ function project(p,s,i){
+  const scale=111195*Math.cos(p.lat*Math.PI/180)
+  const x=(s.b.lng-s.a.lng)*scale,y=(s.b.lat-s.a.lat)*111195
+  const dx=(p.lng-s.a.lng)*scale,dy=(p.lat-s.a.lat)*111195
+  const f=Math.max(0,Math.min(1,(dx*x+dy*y)/(x*x+y*y)))
+  const cross=Math.hypot(dx-f*x,dy-f*y),at=s.at+f*s.d
+  const penalty=last?Math.max(0,Math.abs(at-last.at)-10)*.12:0
+  return {i,at,cross,score:cross+penalty}
+ }
+ function pause(reason){count=0;offFix=null;return {pause:reason}}
+ function update(p){
+  if(!valid(p)||!Number.isFinite(p.time))return pause('定位精度不足')
+  if(lastFix){
+   const dt=(p.time-lastFix.time)/1000
+   if(dt<=0)return pause('等待新的定位')
+   if(dt<15&&vector(lastFix,p).distance>Math.max(20,p.accuracy+lastFix.accuracy)+dt*3){
+    return pause('定位跳动，请停步核对')
+   }
+  }
+  const options=segs.map((s,i)=>project(p,s,i)).sort((a,b)=>a.score-b.score)
+  const c=options[0]||{at:0,cross:vector(p,track[0]).distance}
+  if(c.cross>Math.max(15,p.accuracy*1.4)){
+   if(!offFix||p.time-offFix.time>12000||vector(offFix,p).distance>Math.max(16,p.accuracy)+3*(p.time-offFix.time)/1000){
+    count=0;since=p.time
+   }
+   if(!offFix||offFix.time<p.time)count++
+   offFix=p
+   return {pause:'偏离路线，核对附近地标',reroute:count>=3&&p.time-since>=5000}
+  }
+  count=0;offFix=null
+  if(options.some(o=>Math.abs(o.at-c.at)>Math.max(20,2*p.accuracy)&&o.cross<c.cross+Math.max(4,p.accuracy*.8))){
+   return pause('路段难以区分，请核对地标')
+  }
+  if(last&&lastFix&&Math.abs(c.at-last.at)>Math.max(22,p.accuracy+lastFix.accuracy)+3*(p.time-lastFix.time)/1000)
+   return pause('进度跳动，请核对位置')
+  if(last&&Math.abs(c.at-last.at)<Math.min(4,p.accuracy*.5))Object.assign(c,{at:last.at,i:last.i})
+  last=c;lastFix=p
+  const remaining=total-c.at
+  if(remaining<=Math.min(9,Math.max(5,p.accuracy))&&c.cross<=10)
+   return {remaining,arriving:true}
+  if(!segs.length||c.cross>Math.max(7,p.accuracy*.8))return pause('请先确认所在路段')
+  const segment=segs[c.i]
+  let turn='',distance=remaining
+  for(let j=c.i+1;j<segs.length;j++){
+   const delta=(segs[j].bearing-segment.bearing+540)%360-180
+   if(Math.abs(delta)<35)continue
+   distance=segs[j].at-c.at
+   turn=Math.abs(delta)>145?'折返':delta>0?'右转':'左转'
+   break
+  }
+  const uncertain=p.accuracy>12||c.cross>7||distance<Math.max(4,p.accuracy*.65)
+  return {bearing:segment.bearing,remaining,distance,turn,uncertain,progress:c.at}
+ }
+ return {update,pause}
 }

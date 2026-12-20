@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#edf4ef">
+<title>现场验收 · 锦城引路</title>
+<link rel="stylesheet" href="style.css">
+<body>
+<header><a href="../index.html">‹ 返回地图</a><span>锦城引路　/　现场验收</span></header>
+<main>
+<section id="summary"></section>
+<section>
+<div class="row"><h2>采测记录</h2><button id="add" class="primary">＋ 新增记录</button></div>
+<div class="grid"><label>筛选项目<select id="kind"></select></label><label>复核状态<select id="status"><option>全部</option><option>待复核</option><option>已复核</option><option>退回</option></select></label></div>
+<div id="list"></div>
+</section>
+<section>
+<h2>转交与备份</h2>
+<p>仅保存在本机。用代号区分采测人，避免录入姓名、学号、车牌或私人联系方式。清理浏览器数据或卸载前请导出备份。</p>
+<div class="row"><button id="export">导出记录与统计</button><button id="load">合并 JSON</button></div>
+<input id="file" type="file" accept=".json,application/json" hidden>
+<details><summary>无法选择文件时用文本转交</summary>
+<textarea id="paste" aria-label="JSON 文本" placeholder="粘贴完整的验收数据"></textarea>
+<div class="row"><button id="copy">显示并选中备份</button><button id="merge">合并文本</button></div></details>
+</section>
+</main>
+<dialog><form><div class="row"><h2 id="title"></h2><button type="button" id="close">关闭</button></div><div id="content"></div><p id="error" role="alert"></p><button class="primary" id="save">保存记录</button></form></dialog>
+<datalist id="places"></datalist>
+<output role="status"></output>
+<script src="../data/campus.js"></script><script src="field.js"></script>
+</body></html>
