@@ -1,0 +1,6 @@
+花灵原始美术来自 Fairy-fly《四时花旅》
+https://github.com/Fairy-fly/FourSeasonsAR
+依据 CC BY 4.0 使用，许可全文见 LICENSE-Art.txt
+https://creativecommons.org/licenses/by/4.0/
+
+本工程采用春知意 4.6 骨骼动作和其余五位 4.3 饰物模型，新增五位角色的形态键、预渲染序列、眼神与引路特效。
