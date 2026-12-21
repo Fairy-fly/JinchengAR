@@ -1,17 +1,40 @@
 """Run the actual installation, cache and offline journey against a local origin."""
 from pathlib import Path
-exec(Path(__file__).with_name('ui.py').read_text(encoding='utf-8-sig').split('with sync_playwright()')[0])
-with sync_playwright() as pw:
+from threading import Lock, Thread
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from playwright.sync_api import sync_playwright
+
+# Fail one pose request in each engine. A fresh request must succeed before going offline.
+lock=Lock()
+class Handler(SimpleHTTPRequestHandler):
+ def __init__(self,*args,**kwargs):
+  super().__init__(*args,directory=str(Path(__file__).resolve().parents[1]/'web'),**kwargs)
+ def log_message(self,*args):pass
+ def do_GET(self):
+  global attempts
+  if self.path=='/characters/rear/5/53.webp':
+   with lock:
+    attempts+=1
+    if attempts==1:
+     self.send_error(503)
+     return
+  super().do_GET()
+
+with ThreadingHTTPServer(('127.0.0.1',0),Handler) as srv,sync_playwright() as pw:
+ Thread(target=srv.serve_forever,daemon=True).start()
+ url=f'http://127.0.0.1:{srv.server_port}'
  for engine in [pw.chromium,pw.webkit]:
   b=engine.launch(**({'channel':'chrome'} if engine.name=='chromium' else {}))
   p=b.new_page(viewport={'width':375,'height':812},is_mobile=True,has_touch=True)
   p.set_default_timeout(8000)
   errors=[]
   p.on('pageerror',lambda e:errors.append(str(e)))
+  attempts=0
   p.goto(url)
   def tap(k):p.locator(f'[data-go="{k}"]:visible').first.click()
   tap('more');tap('install');tap('download')
   p.wait_for_function("document.querySelector('[data-go=download]').textContent.includes('已就绪')",timeout=120000)
+  assert attempts>=2,(engine.name,attempts)
   p.context.set_offline(True)
   p.reload()
   tap('search');p.locator('#query').fill('饭卡丢了');tap('result')

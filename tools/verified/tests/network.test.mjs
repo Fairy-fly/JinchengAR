@@ -17,6 +17,7 @@ test('directed routes, warnings and cumulative time',()=>{
  assert.equal(graph.version,'unit-only-1')
  assert.deepEqual(r.edgeIds,main)
  assert.equal(r.entrance,'仅单元测试 · 虚构点 D')
+ assert.equal(r.entranceId,'D')
  assert.deepEqual(r.steps.map(s=>s.kind),['walk','steps','walk','entrance'])
  assert.deepEqual(r.steps.map(s=>s.edgeId),[...main,null])
  assert.deepEqual(r.steps.map(s=>s.index),[3,5,7,7])
@@ -76,11 +77,25 @@ test('fail closed on invalid review and malformed releases',()=>{
 })
 test('polyline points and snapshot isolation',()=>{
  const p=fixture()
- p.edges[0].via=[{lat:30.0002,lng:104.0001,accuracy:4}]
+ p.edges[0].via=[{lat:30.7292,lng:103.9471,accuracy:4}]
  const graph=verifiedNetwork(p)
  p.edges[0].via[0].lat=33
  const r=graph.route(0,17)
- assert(r.points.some(v=>v.lat===30.0002&&v.lng===104.0001))
+ assert(r.points.some(v=>v.lat===30.7292&&v.lng===103.9471))
  r.points[0].lat=2
- assert.equal(graph.route(0,17).points[0].lat,30)
+ assert.equal(graph.route(0,17).points[0].lat,30.729)
+})
+test('campus bounds apply to every point and entry ID',()=>{
+ const scope={south:30.7289,north:30.730,west:103.9469,east:103.948,places:{0:{id:0},17:{id:17}}}
+ assert.equal(verifiedNetwork(fixture(),scope).route(0,17).entranceId,'D')
+ for(const patch of [
+  p=>p.nodes.forEach(v=>v.lat-=.7),
+  p=>p.nodes[3].placeId=1117,
+  p=>p.edges[0].via=[{lat:30.7292,lng:103.94685,accuracy:3}]
+ ]){
+  const p=fixture()
+  patch(p)
+  assert.doesNotThrow(()=>verifiedNetwork(p))
+  assert.throws(()=>verifiedNetwork(p,scope))
+ }
 })
