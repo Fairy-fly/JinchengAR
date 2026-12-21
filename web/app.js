@@ -202,7 +202,7 @@ function more(){
  (place?btn('common','设为常用起点 · '+place.name,'item')+btn('detail','查看目的地与楼内提示','item')+btn('report','纠错或反馈道路封闭','item')+btn('home','结束并回到首页','item'):'')+
  (low?'<p>正在省电，花灵动作已暂停。</p>':'')+'<h3>偏好</h3><p>常用起点　'+P[cfg.origin].name+'</p>'+row(...themes.map((t,i)=>btn('theme',t,cfg.theme===i?'primary':'',i)))+
  [['still','减少动态效果'],['haptics','路口振动提醒（设备支持时）'],['sound','语音播报（需系统语音支持）']].map(([k,t])=>`<label class="item"><span class="grow">${t}</span><input type="checkbox" data-setting="${k}" ${cfg[k]?'checked':''}></label>`).join('')+
- (location.protocol!=='file:'?btn('field','实地核验与试走记录','item'):'')+btn('install','安装与离线使用','item')+btn('packages','入口与通行资料','item')+btn('survey',record?'正在记录 · 点击查看':'定位与实走轨迹','item')+btn('reports','本地反馈 · '+cfg.reports.length,'item')+btn('help','使用帮助与权限','item')+'<p>AR 锦城引路　0.9.2 · 非官方校园导览<br>© OpenStreetMap contributors · ODbL<br>https://www.openstreetmap.org/copyright<br>沙盘依据校园资料制作，未完成实地标定。</p>')
+ (location.protocol!=='file:'?btn('field','实地核验与试走记录','item'):'')+btn('install','安装与离线使用','item')+btn('packages','入口与通行资料','item')+btn('survey',record?'正在记录 · 点击查看':'定位与实走轨迹','item')+btn('reports','本地反馈 · '+cfg.reports.length,'item')+btn('help','使用帮助与权限','item')+'<p>AR 锦城引路　0.9.3 · 非官方校园导览<br>© OpenStreetMap contributors · ODbL<br>https://www.openstreetmap.org/copyright<br>沙盘依据校园资料制作，未完成实地标定。</p>')
 }
 function help(){
  show('使用帮助',`<h3>先选地点，再选起点</h3><p>双指缩放、拖动沙盘，或按课程代码搜索。地点页可收藏或查看楼内线索。在路线页点击起点即可更换。行走时按路口手动翻步，走错时从附近地标重新规划。</p>
@@ -440,8 +440,8 @@ function run(go,id){
  case 'reached':advance(route.steps.length);break
  case 'step':advance(i);break
  case 'packages':packages();break
- case 'rollback':try{reviewPack(localBank.backup)}catch{note('上一版已过期或无法使用')}break
- case 'disablePack':if(writeBank({...localBank,backup:localBank.current,current:null}))packages();break
+ case 'rollback':reviewPack(localBank.backup);break
+ case 'disablePack':if(writeBank({...localBank,backup:activePack?localBank.current:localBank.backup,current:null},null))packages();break
  case 'verified':inspectRoute();break
  case 'closeEdge':{
   const r=approved()
@@ -493,43 +493,112 @@ document.addEventListener('change',e=>{
 })
 window.onJinchengBack=()=>{if(mode==='home'&&!dialog.open)return false;back();return true}
 
-// Review packages are explicitly local. Their provenance is not inferred from
-// GPS proximity, and campus drawings are never converted to geographic points.
+// Signed files carry the exact bytes reviewed by the publisher. Never use
+// envelope metadata for routing. The first key is checked out of band.
 const bankKey='jincheng-road-pack-1'
+let bankRaw=null,bankError='',activePack=null,checking=false
 let localBank=readBank(), noStairs=false, inspected=null,closedEdges=new Set()
 function readBank(){
  try{
-  const loaded=JSON.parse(localStorage.getItem(bankKey))
-  if(loaded&&Array.isArray(loaded.withdrawn))return loaded
- }catch{}
+  bankRaw=localStorage.getItem(bankKey)
+  if(bankRaw!==null){
+   const loaded=JSON.parse(bankRaw)
+   if(Array.isArray(loaded?.withdrawn)&&loaded.withdrawn.every(v=>typeof v==='string')&&
+     (loaded.pin===undefined||/^[0-9a-f]{64}$/.test(loaded.pin)))return loaded
+   throw Error()
+  }
+ }catch{bankError='无法读取停用清单，已暂停本地路网。请先恢复原始资料。'}
  return {current:null,backup:null,withdrawn:[]}
 }
-function writeBank(bank){
- try{localStorage.setItem(bankKey,JSON.stringify(bank));localBank=bank;return true}
- catch{note('本机空间不足，原有资料仍保留');return false}
-}
-function reviewPack(pack){
- const network=verifiedNetwork(pack)
- const label=esc(network.version)
- const version=esc(pack.source)
- show('确认本地路网来源',
-  `<h3>${version} · ${label}</h3><p>${pack.nodes.length} 个节点，${pack.edges.length} 条路径。有效至 ${esc(pack.expiresAt)}。</p><p>请在线下确认授权、复核人员和现场证据。此处仅检查数据格式和通行条件，不能验证发布方身份。导入后保留上一版和历史撤销列表。</p>`+
-  '<label class="item"><input id="trusted" type="checkbox">我已核实来源及现场证据</label><button id="applyPack" class="primary" disabled>使用该路网</button>')
- $('#trusted').onchange=e=>$('#applyPack').disabled=!e.target.checked
- $('#applyPack').onclick=()=>{
-  if(!$('#trusted').checked)return
-  if(writeBank({current:pack,backup:localBank.current,withdrawn:[...new Set([...localBank.withdrawn,...(pack.withdrawn||[])])]})){
-   inspected=null;packages()
+function writeBank(bank,usable){
+ try{
+  if(bankError||localStorage.getItem(bankKey)!==bankRaw){
+   note('本地路网已变化，请重新打开应用后核对');return false
   }
- }
+  const raw=JSON.stringify(bank)
+  localStorage.setItem(bankKey,raw)
+  bankRaw=raw;localBank=bank;activePack=usable;inspected=null
+  return true
+ }catch{note('本机空间不足，原有资料仍保留');return false}
 }
+function unpackBytes(value){
+ if(typeof value!=='string'||!value.length)throw Error('签名资料不完整')
+ const raw=atob(value)
+ if(btoa(raw)!==value)throw Error('文件编码异常')
+ return Uint8Array.from(raw,c=>c.charCodeAt(0))
+}
+async function authenticate(file,restore=false){
+ const signed=file?.format==='jincheng-road-signed-v1'
+ if(!signed){
+  if(localBank.pin||['format','signature','publicKey','payload'].some(k=>Object.prototype.hasOwnProperty.call(file||{},k)))
+   throw Error('请使用已绑定发布方的签名包')
+  return {pack:file}
+ }
+ if(Object.keys(file).length!==4)throw Error('签名包有多余字段')
+ const subtle=globalThis.crypto?.subtle
+ if(!subtle)throw Error('请使用支持验签的安全浏览器或安卓客户端')
+ const spki=unpackBytes(file.publicKey),sig=unpackBytes(file.signature),bytes=unpackBytes(file.payload)
+ if(sig.length!==64||bytes.length>1500000)throw Error('签名或文件长度异常')
+ const key=await subtle.importKey('spki',spki,{name:'ECDSA',namedCurve:'P-256'},false,['verify'])
+ if(!await subtle.verify({name:'ECDSA',hash:'SHA-256'},key,sig,bytes))throw Error('签名不匹配，请重新获取原件')
+ const pin=Array.from(new Uint8Array(await subtle.digest('SHA-256',spki)),n=>n.toString(16).padStart(2,'0')).join('')
+ if((restore||localBank.pin)&&pin!==localBank.pin)throw Error('发布方与本机绑定的指纹不一致')
+ return {pack:JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)),pin}
+}
+async function restoreBank(){
+ if(!localBank.current)return
+ checking=true
+ try{
+  const {pack}=await authenticate(localBank.current,true)
+  verifiedNetwork(pack)
+  if(!bankError)activePack=pack
+ }catch{activePack=null}
+ finally{checking=false}
+}
+restoreBank()
+window.addEventListener('storage',e=>{
+ if(e.storageArea!==localStorage||e.key!==null&&e.key!==bankKey)return
+ bankError='路网资料已在其他页面更改，请重新打开应用。'
+ activePack=null
+ if(inspected){plan();note(bankError)}
+})
+async function reviewPack(file){
+ const origin=$('#importPack')
+ try{
+  const {pack,pin}=await authenticate(file)
+  if(!origin?.isConnected||bankError||live||record||checking)return
+  const network=verifiedNetwork(pack),first=pin&&!localBank.pin
+  const proof=first?'<p>文件签名有效。请从发布方独立获取 64 位公钥指纹，核对后本机只接受同一发布方的签名包。绑定后不能恢复未签名包。</p><input id="fingerprint" aria-label="发布方公钥指纹" placeholder="粘贴发布方公钥指纹" style="width:100%;box-sizing:border-box" autocomplete="off" spellcheck="false">':
+   pin?'<p>签名有效，发布方与绑定指纹一致。</p>':'<p>未签名的本地资料，仅限人工核对。无法验证发布方身份。</p>'
+  show('确认本地路网来源',
+   `<h3>${esc(pack.source)} · ${esc(network.version)}</h3><p>${pack.nodes.length} 个节点，${pack.edges.length} 条路径。有效至 ${esc(pack.expiresAt)}。</p>`+proof+
+   '<p>签名无法证明道路开放。请确认授权、复核人员和现场证据。历史停用清单会保留。</p>'+
+   '<label class="item"><input id="trusted" type="checkbox">我已核实来源及现场证据</label><button id="applyPack" class="primary" disabled>使用该路网</button>')
+  const ready=()=>$('#trusted').checked&&(!first||$('#fingerprint').value.replace(/[:\s]/g,'').toLowerCase()===pin)
+  const refresh=()=>$('#applyPack').disabled=!ready()
+  if(first)$('#fingerprint').oninput=refresh
+  $('#trusted').onchange=refresh
+  $('#applyPack').onclick=()=>{
+   if(!ready())return
+   try{verifiedNetwork(pack)}catch{note('资料已失效');return}
+   const backup=first?null:activePack?localBank.current:localBank.backup
+   if(writeBank({current:file,backup,pin,withdrawn:[...new Set([...localBank.withdrawn,...(pack.withdrawn||[])])]},pack))packages()
+  }
+ }catch(err){if(origin?.isConnected)note('无法导入 · '+err.message.slice(0,90))}
+}
+
 function packages(){
  if(live||record){note('请先退出定位或结束记录');return}
- const current=localBank.current
+ if(checking){note('正在核对本机资料，请稍后再试');return}
+ if(bankError){show('入口与通行资料','<p>'+bankError+'</p>');return}
+ if(activePack){try{verifiedNetwork(activePack)}catch{activePack=null}}
+ const current=activePack
  show('入口与通行资料',`<p>${current?'已导入 '+esc(current.version)+' · '+esc(current.source):'未安装现场复核路网。沙盘和公开路网不能证明入口开放或全程无台阶。'}</p>
+ ${localBank.current&&!current?'<p>当前文件损坏、过期或未通过验签，已停用。请恢复备份或导入有效文件。</p>':''}
+ ${localBank.pin?'<p style="overflow-wrap:anywhere">已绑定发布方 · '+esc(localBank.pin)+'</p>':''}
  <p>仅导入经过现场双人复核的 JSON 发布包。试走记录、个人轨迹和现场记录均不能直接充当发布包。</p>
  <input type="file" id="importPack" accept=".json,application/json">`+
- (localBank.backup?btn('rollback','检查并恢复上一版 · '+esc(localBank.backup.version),'item'):'')+
+ (localBank.backup?btn('rollback','检查并恢复备份','item'):'')+
  (current?btn('disablePack','停用此包','item'):'')+
  (mode==='plan'?btn('verified','检查当前行程','item'):'')+
  btn('clearPhotos','移除本机所有来向照片','item'))
@@ -537,23 +606,27 @@ function packages(){
   try{
    const file=e.target.files[0]
    if(!file)return
-   if(file.size>1500000)throw Error('文件超过 1.5 MB')
-   reviewPack(JSON.parse(await file.text()))
+   if(file.size>2100000)throw Error('文件超过 2.1 MB')
+   const parsed=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()))
+   if(!e.target.isConnected)return
+   e.target.value=''
+   if(!parsed?.format&&file.size>1500000)throw Error('文件超过 1.5 MB')
+   reviewPack(parsed)
   }catch(err){note('无法导入 · '+err.message.slice(0,90))}
  }
 }
 function approved(){
- if(!localBank.current||blocked.size)return null
+ if(bankError||!activePack||blocked.size)return null
  try{
-  return verifiedNetwork(localBank.current).route(start.id,place.id,
+  return verifiedNetwork(activePack).route(start.id,place.id,
    {stepFree:noStairs,blocked:[...localBank.withdrawn,...closedEdges]})
  }catch{return null}
 }
 function inspectRoute(){
  const r=approved()
- let message=blocked.size?'已避开示意路段，无法确定它与实测道路的对应关系。':!localBank.current?'尚无实测包，无法确认通往开放入口的路线。':'没有满足条件的有效路线。请核对资料有效期、开放时段和封闭路段。'
+ let message=blocked.size?'已避开示意路段，无法确定它与实测道路的对应关系。':!activePack?'尚无实测包，无法确认通往开放入口的路线。':'没有满足条件的有效路线。请核对资料有效期、开放时段和封闭路段。'
  show('入口与通行',`<label class="item"><span class="grow">只看全程确认无台阶的路线</span><input id="stepfree" type="checkbox" ${noStairs?'checked':''}></label>`+
- (r?`<h3>${esc(r.entrance)}</h3><p>本地资料 · ${esc(localBank.current.version)}　约 ${Math.round(r.meters)} 米 · ${Math.ceil(r.minutes)} 分钟</p>`+
+ (r?`<h3>${esc(r.entrance)}</h3><p>本地资料 · ${esc(activePack.version)}　约 ${Math.round(r.meters)} 米 · ${Math.ceil(r.minutes)} 分钟</p>`+
   btn('approved','对照实测路线','primary')+
   r.steps.map((s,i)=>bar(`<span class="grow">${i+1}　${esc(s.text)}</span>`,(s.edgeId||r.edgeIds[i])?btn('closeEdge','本次避开','short',i):'')).join(''):
   '<p>'+message+'</p>')+
@@ -642,7 +715,7 @@ function localPhoto(op,key,value){
 }
 async function photoGuide(){
  if(!inspected)return
- const item=inspected.steps[step],key=JSON.stringify([localBank.current.source,localBank.current.version,item.photo])
+ const item=inspected.steps[step],key=JSON.stringify([activePack.source,activePack.version,item.photo])
  show('路口照片',`<h3>${esc(item.text)}</h3><p>来向照片编号 · ${esc(item.photo)}</p>
  <img alt="本机保存的路口参考照片" id="refimg" class="preview" hidden>
  <p id="photoState">正在检查本机照片…</p>

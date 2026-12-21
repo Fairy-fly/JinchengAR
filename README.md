@@ -8,6 +8,8 @@
 
 <img src="docs/QR.png" width="184" alt="扫码打开校园导览">
 
+**[98 个地点覆盖清单](docs/COVERAGE.md)**　·　[0.9.3 离线路网验签与恢复](docs/UPDATE-0.9.3.md)
+
 **[0.9.2 花灵同行](docs/UPDATE-0.9.2.md)**　·　[查看转身带路与回望录屏](https://github.com/Fairy-fly/JinchengAR/releases/latest/download/motion.mp4)
 
 **[0.9.1 更新与验证记录](docs/UPDATE-0.9.1.md)**　·　封路绕行、路书恢复、路口照片和现场复核工具已加入。现场入口尚未核验。
