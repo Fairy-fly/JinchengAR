@@ -12,15 +12,25 @@ function paint(){
 }
 function pins(){
  const list=[],bounds=[],{left,height}=dims()
+ const tools=$('aside').getBoundingClientRect(),avatar=$('#sprite').getBoundingClientRect()
  const add=(p,kind='')=>{
   if(!p)return
   const a=x+p.x*w,b=y+p.y*w*.72,label=p.name.replace('锦城物流服务中心','物流中心').replace('大楼 · ',' · '),r=label.length*7+13
   if(a<left-20||a>innerWidth+20||b<70||b>height+135)return
-  if(!kind&&(a<left+r||a>innerWidth-r||b<128||b>height+95))return
+  // Labels outside the viewport or under floating controls are not usable.
+  if(b<128||b>height+95)return
+  let lo=left+r,hi=innerWidth-r
+  for(const o of [tools,avatar]){
+   if(!o.width||b<o.top||b-46>o.bottom)continue
+   if(o.left<innerWidth/2)lo=Math.max(lo,o.right+r+4)
+   else hi=Math.min(hi,o.left-r-4)
+  }
+  const center=clamp(a,lo,hi),offset=center-a
+  if(lo>hi||Math.abs(offset)>(kind?r-12:0))return
   // Destination has priority when both places share a building.
-  if(bounds.some(([u,v,l])=>Math.abs(a-u)<r+l&&Math.abs(b-v)<42))return
-  bounds.push([a,b,r])
-  list.push(`<button class="pin ${kind}" style="left:${100*p.x}%;top:${100*p.y}%" data-go="pick" data-id="${p.id}">${label}</button>`)
+  if(bounds.some(([u,v,l])=>Math.abs(center-u)<r+l&&Math.abs(b-v)<42))return
+  bounds.push([center,b,r])
+  list.push(`<button class="pin ${kind}" style="--tip:${-offset}px;left:calc(${100*p.x}% + ${offset}px);top:${100*p.y}%" data-go="pick" data-id="${p.id}">${label}</button>`)
  }
  add(selected,'chosen')
  if(from&&route&&from.id!==selected?.id)add(from,'start')
@@ -57,9 +67,15 @@ export function focus(p=null,origin=null,path=null,index=-1,overview=false,block
  if(p){u=p.x;v=p.y;z=Math.max(z,1250)}
  if(path){
   const a=block?[block.from,block.to]:index<0?path.points:path.points.slice(path.steps[index].index,(path.steps[index+1]?.index??path.points.length)+1)
-  const xs=a.map(t=>t[0]),ys=a.map(t=>t[1]),range=b=>Math.max(...b)-Math.min(...b)
+  // A doorway and its building centre can be some distance apart.
+  const fit=a.slice()
+  if(!block){
+   if(origin&&index<=0)fit.push([origin.x,origin.y])
+   if(p&&(index<0||index>=path.steps.length-2))fit.push([p.x,p.y])
+  }
+  const xs=fit.map(t=>t[0]),ys=fit.map(t=>t[1]),range=b=>Math.max(...b)-Math.min(...b)
   u=Math.min(...xs)+range(xs)/2;v=Math.min(...ys)+range(ys)/2
-  z=Math.min(index<0?1340:1880,(width-94)/(range(xs)+.008),Math.max(95,height-124)/(.72*range(ys)+.008))
+  z=Math.min(index<0?1340:1880,Math.max(85,width-(desktop()?180:208))/(range(xs)+.008),Math.max(95,height-124)/(.72*range(ys)+.008))
  }
  if(!p&&!overview){u=.59;v=.63}
  z=Math.max(z,240)
