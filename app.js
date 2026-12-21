@@ -202,7 +202,7 @@ function more(){
  (place?btn('common','设为常用起点 · '+place.name,'item')+btn('detail','查看目的地与楼内提示','item')+btn('report','纠错或反馈道路封闭','item')+btn('home','结束并回到首页','item'):'')+
  (low?'<p>正在省电，花灵动作已暂停。</p>':'')+'<h3>偏好</h3><p>常用起点　'+P[cfg.origin].name+'</p>'+row(...themes.map((t,i)=>btn('theme',t,cfg.theme===i?'primary':'',i)))+
  [['still','减少动态效果'],['haptics','路口振动提醒（设备支持时）'],['sound','语音播报（需系统语音支持）']].map(([k,t])=>`<label class="item"><span class="grow">${t}</span><input type="checkbox" data-setting="${k}" ${cfg[k]?'checked':''}></label>`).join('')+
- (location.protocol!=='file:'?btn('field','实地核验与试走记录','item'):'')+btn('install','安装与离线使用','item')+btn('packages','入口与通行资料','item')+btn('survey',record?'正在记录 · 点击查看':'定位与实走轨迹','item')+btn('reports','本地反馈 · '+cfg.reports.length,'item')+btn('help','使用帮助与权限','item')+'<p>AR 锦城引路　0.9.3 · 非官方校园导览<br>© OpenStreetMap contributors · ODbL<br>https://www.openstreetmap.org/copyright<br>沙盘依据校园资料制作，未完成实地标定。</p>')
+ (location.protocol!=='file:'?btn('field','实地核验与试走记录','item'):'')+btn('install','安装与离线使用','item')+btn('packages','入口与通行资料','item')+btn('survey',record?'正在记录 · 点击查看':'定位与实走轨迹','item')+btn('reports','本地反馈 · '+cfg.reports.length,'item')+btn('help','使用帮助与权限','item')+'<p>AR 锦城引路　0.9.4 · 非官方校园导览<br>© OpenStreetMap contributors · ODbL<br>https://www.openstreetmap.org/copyright<br>沙盘依据校园资料制作，未完成实地标定。</p>')
 }
 function help(){
  show('使用帮助',`<h3>先选地点，再选起点</h3><p>双指缩放、拖动沙盘，或按课程代码搜索。地点页可收藏或查看楼内线索。在路线页点击起点即可更换。行走时按路口手动翻步，走错时从附近地标重新规划。</p>
@@ -210,7 +210,14 @@ function help(){
  <h3>本机数据</h3><p>位置只在请求时用于轨迹，照片不上传。轨迹包含精确坐标，导出前请确认分享对象。浏览器请在网站设置中管理权限，清除站点数据会清除本机记录。</p>${native?btn('permissions','打开系统设置','item'):''}`)
 }
 let outdoor=null,targets=[],usingOSM=false,locating=false
-import('./data/outdoor.js').then(m=>{outdoor=m.outdoor;targets=m.targets;if(mode==='plan')draw(false)}).catch(()=>{})
+let campusScope=null
+const outdoorReady=import('./data/outdoor.js').then(m=>{
+ const lat=m.boundary.map(p=>p[0]),lng=m.boundary.map(p=>p[1])
+ // Approx. 20 m to accommodate gate measurements at the map boundary.
+ campusScope={south:Math.min(...lat)-.00018,north:Math.max(...lat)+.00018,
+  west:Math.min(...lng)-.00021,east:Math.max(...lng)+.00021,places:P}
+ outdoor=m.outdoor;targets=m.targets;if(mode==='plan')draw(false)
+}).catch(()=>{})
 function report(){
  show('记录现场情况',`<p>${place.name} · 记录只保存在本机，不修改他人的路线。</p><select id="kind"><option>位置错误</option><option>道路封闭</option><option>入口变更</option><option>门店搬迁</option><option>其他</option></select><textarea id="desc" rows="4" maxlength="500" placeholder="路口名称、变化和日期"></textarea>`+btn('store','保存到本地','primary'))
 }
@@ -444,18 +451,23 @@ function run(go,id){
  case 'disablePack':if(writeBank({...localBank,backup:activePack?localBank.current:localBank.backup,current:null},null))packages();break
  case 'verified':inspectRoute();break
  case 'closeEdge':{
-  const r=approved()
-  if(r?.edgeIds[i])closedEdges.add(r.edgeIds[i])
+  const r=confirmedPreview()
+  if(!r)break
+  if(r.edgeIds[i])closedEdges.add(r.edgeIds[i])
   inspectRoute();break
  }
  case 'resetEdges':closedEdges.clear();inspectRoute();break
- case 'approved':inspected=approved();followInspected(0);break
+ case 'approved':inspected=confirmedPreview();if(inspected)followInspected(0);break
  case 'reviewGPS':if(locating){stopGps();guidance=null;matching=null}else gps();draw(false);break
  case 'reviewPhoto':photoGuide();break
  case 'clearPhotos':if(confirm('移除本机保存的全部来向照片？'))localPhoto('clear').then(()=>note('已移除本机来向照片')).catch(()=>note('未能移除，请检查存储'));break
  case 'reviewPrev':followInspected(step-1);break
  case 'reviewNext':followInspected(step+1);break
- case 'reviewAvoid':if(inspected?.edgeIds[step])closedEdges.add(inspected.edgeIds[step]);plan();inspectRoute();break
+ case 'reviewAvoid':{
+  const item=inspected?.steps[step]
+  if(item)closedEdges.add(item.kind==='entrance'?inspected.entranceId:item.edgeId)
+  plan();inspectRoute();break
+ }
  case 'reviewBack':plan();inspectRoute();break
  case 'field':if(live||record){note('请先结束定位引导或保存轨迹');break}location.assign('./field/index.html');break
  case 'avoid':avoid();break
@@ -545,12 +557,19 @@ async function authenticate(file,restore=false){
  if((restore||localBank.pin)&&pin!==localBank.pin)throw Error('发布方与本机绑定的指纹不一致')
  return {pack:JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)),pin}
 }
+function campusNetwork(pack){
+ if(!campusScope)throw Error('缺少校区范围，已暂停路网')
+ if((pack?.testOnly||/^unit-only/.test(pack?.version))&&
+    !(location.hostname==='127.0.0.1'&&navigator.webdriver===true))throw Error('虚构测试包不能用于实际引路')
+ return verifiedNetwork(pack,campusScope)
+}
 async function restoreBank(){
  if(!localBank.current)return
  checking=true
  try{
+  await outdoorReady
   const {pack}=await authenticate(localBank.current,true)
-  verifiedNetwork(pack)
+  campusNetwork(pack)
   if(!bankError)activePack=pack
  }catch{activePack=null}
  finally{checking=false}
@@ -565,9 +584,10 @@ window.addEventListener('storage',e=>{
 async function reviewPack(file){
  const origin=$('#importPack')
  try{
+  await outdoorReady
   const {pack,pin}=await authenticate(file)
   if(!origin?.isConnected||bankError||live||record||checking)return
-  const network=verifiedNetwork(pack),first=pin&&!localBank.pin
+  const network=campusNetwork(pack),first=pin&&!localBank.pin
   const proof=first?'<p>文件签名有效。请从发布方独立获取 64 位公钥指纹，核对后本机只接受同一发布方的签名包。绑定后不能恢复未签名包。</p><input id="fingerprint" aria-label="发布方公钥指纹" placeholder="粘贴发布方公钥指纹" style="width:100%;box-sizing:border-box" autocomplete="off" spellcheck="false">':
    pin?'<p>签名有效，发布方与绑定指纹一致。</p>':'<p>未签名的本地资料，仅限人工核对。无法验证发布方身份。</p>'
   show('确认本地路网来源',
@@ -580,7 +600,7 @@ async function reviewPack(file){
   $('#trusted').onchange=refresh
   $('#applyPack').onclick=()=>{
    if(!ready())return
-   try{verifiedNetwork(pack)}catch{note('资料已失效');return}
+   try{campusNetwork(pack)}catch{note('资料已失效');return}
    const backup=first?null:activePack?localBank.current:localBank.backup
    if(writeBank({current:file,backup,pin,withdrawn:[...new Set([...localBank.withdrawn,...(pack.withdrawn||[])])]},pack))packages()
   }
@@ -591,7 +611,7 @@ function packages(){
  if(live||record){note('请先退出定位或结束记录');return}
  if(checking){note('正在核对本机资料，请稍后再试');return}
  if(bankError){show('入口与通行资料','<p>'+bankError+'</p>');return}
- if(activePack){try{verifiedNetwork(activePack)}catch{activePack=null}}
+ if(activePack){try{campusNetwork(activePack)}catch{activePack=null}}
  const current=activePack
  show('入口与通行资料',`<p>${current?'已导入 '+esc(current.version)+' · '+esc(current.source):'未安装现场复核路网。沙盘和公开路网不能证明入口开放或全程无台阶。'}</p>
  ${localBank.current&&!current?'<p>当前文件损坏、过期或未通过验签，已停用。请恢复备份或导入有效文件。</p>':''}
@@ -618,19 +638,31 @@ function packages(){
 function approved(){
  if(bankError||!activePack||blocked.size)return null
  try{
-  return verifiedNetwork(activePack).route(start.id,place.id,
+  return campusNetwork(activePack).route(start.id,place.id,
    {stepFree:noStairs,blocked:[...localBank.withdrawn,...closedEdges]})
  }catch{return null}
 }
+let routePreview=null
+function confirmedPreview(){
+ const latest=approved()
+ if(!latest||routePreview?.pack!==activePack||latest.entranceId!==routePreview.route.entranceId||
+    JSON.stringify(latest.edgeIds)!==JSON.stringify(routePreview.route.edgeIds)){
+  inspectRoute()
+  note('路线或入口已变化，请重新核对')
+  return null
+ }
+ return latest
+}
 function inspectRoute(){
  const r=approved()
+ routePreview=r?{pack:activePack,route:r}:null
  let message=blocked.size?'已避开示意路段，无法确定它与实测道路的对应关系。':!activePack?'尚无实测包，无法确认通往开放入口的路线。':'没有满足条件的有效路线。请核对资料有效期、开放时段和封闭路段。'
  show('入口与通行',`<label class="item"><span class="grow">只看全程确认无台阶的路线</span><input id="stepfree" type="checkbox" ${noStairs?'checked':''}></label>`+
  (r?`<h3>${esc(r.entrance)}</h3><p>本地资料 · ${esc(activePack.version)}　约 ${Math.round(r.meters)} 米 · ${Math.ceil(r.minutes)} 分钟</p>`+
   btn('approved','对照实测路线','primary')+
   r.steps.map((s,i)=>bar(`<span class="grow">${i+1}　${esc(s.text)}</span>`,(s.edgeId||r.edgeIds[i])?btn('closeEdge','本次避开','short',i):'')).join(''):
   '<p>'+message+'</p>')+
- (closedEdges.size?btn('resetEdges','清除本次实测路段避让','item'):'')+
+ (closedEdges.size?btn('resetEdges','清除本次实测路段与入口避让','item'):'')+
  btn('packages','管理本地路网包','item'))
  $('#stepfree').onchange=e=>{noStairs=e.target.checked;inspectRoute()}
 }
@@ -671,11 +703,20 @@ if(!restoreTrip())draw()
 import('./characters/index.js').then(m=>{spirit=m.createSpirit($('#sprite'),cfg.who);spirit.setStill(cfg.still||low);play('wave')}).catch(()=>note('花灵资源暂不可用，地图可继续使用'))
 if('serviceWorker' in navigator&&!native)navigator.serviceWorker.register('./sw.js').catch(()=>{})
 
-let downloading=false,offlineState='下载完整离线资源 · 约 28 MB'
+let downloading=false,downloadWatch,offlineState='下载完整离线资源 · 约 36 MB'
+function watchDownload(){
+ clearTimeout(downloadWatch)
+ if(downloading)downloadWatch=setTimeout(()=>{
+  downloading=false
+  offlineState='下载进度中断，点击继续检查'
+  const button=$('[data-go="download"]')
+  if(button)button.textContent=offlineState
+ },90000)
+}
 navigator.serviceWorker?.addEventListener('message',e=>{
  const {done,total,failed}=e.data||{}
  if(!total)return
- downloading=done!==total
+ downloading=done!==total;watchDownload()
  offlineState=downloading?'离线准备中 '+Math.floor(done/total*100)+'%':failed?'有 '+failed+' 项未完成，点击重试':'离线资源已就绪 · 可断网检查'
  const b=$('[data-go="download"]')
  if(b)b.textContent=offlineState
@@ -689,7 +730,7 @@ async function downloadOffline(){
  b.textContent='正在准备，请保持页面打开…'
  try{
   const sw=await Promise.race([navigator.serviceWorker.ready,new Promise((_,fail)=>setTimeout(fail,25000))])
-  sw.active.postMessage('download')
+  sw.active.postMessage('download');watchDownload()
  }catch{downloading=false;b.textContent='初始化未完成，请联网重试'}
 }
 function install(){

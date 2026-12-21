@@ -45,7 +45,11 @@ function policy(r,release){
   return !windows||windows.some(([a,b])=>(t-a+1440)%1440+d<(b-a+1440)%1440)
  }
 }
-export function verifiedNetwork(data){
+export function verifiedNetwork(data,campus=null){
+ // Campus callers supply the same bounds as the outdoor map. This is a coarse
+ // coordinate sanity check, never a substitute for surveying the entrance.
+ const inScope=p=>point(p)&&(!campus||(p.lat>=campus.south&&p.lat<=campus.north&&
+  p.lng>=campus.west&&p.lng<=campus.east))
  check(data?.schema===1&&id(data.version)&&text(data.source),'格式、版本或来源错误')
  check(list(data.nodes)&&data.nodes.length<=5000&&list(data.edges)&&data.edges.length<=20000,'节点与道路数量错误')
  check(Array.isArray(data.withdrawn)&&data.withdrawn.every(id),'缺少停用清单')
@@ -60,11 +64,11 @@ export function verifiedNetwork(data){
  }
  for(const n of pkg.nodes){
   const available=register(n)
-  check(point(n)&&text(n.name)&&['junction','entrance'].includes(n.kind),'节点坐标、名称或类型错误')
+  check(inScope(n)&&text(n.name)&&['junction','entrance'].includes(n.kind),'节点坐标超出校区范围或节点信息错误')
   const node={...n,available,out:[],degree:0}
   nodes.set(n.id,node)
   if(n.kind==='entrance'){
-   check(Number.isSafeInteger(n.placeId)&&n.placeId>=0&&id(n.photo),'入口缺少地点编号或来向照片编号')
+   check(Number.isSafeInteger(n.placeId)&&n.placeId>=0&&(!campus||campus.places[n.placeId]?.id===n.placeId)&&id(n.photo),'入口地点编号或来向照片编号无效')
    if(!gateways.has(n.placeId))gateways.set(n.placeId,[])
    gateways.get(n.placeId).push(node)
   }
@@ -75,7 +79,7 @@ export function verifiedNetwork(data){
   check(a&&b&&a!==b,'路段端点缺失或重复')
   check(text(e.text)&&id(e.photo)&&['walk','ramp','steps','crossing'].includes(e.kind),'缺少行进提示、道路类型或来向照片')
   check(!(e.kind==='steps'&&e.stepFree),'楼梯不可标记为无台阶')
-  check(Array.isArray(e.via)&&e.via.length<=200&&e.via.every(point),'折线坐标错误')
+  check(Array.isArray(e.via)&&e.via.length<=200&&e.via.every(inScope),'折线坐标无效或超出校区范围')
   const geometry=[a,...e.via,b]
   let meters=0
   for(let i=1;i<geometry.length;i++){
@@ -138,7 +142,7 @@ export function verifiedNetwork(data){
   }
   if(points.length>2500||cost.get(goal)>=7000)return null
   steps.push({kind:'entrance',seconds:0,elapsedSeconds:Math.ceil(elapsed),text:'请核对入口标志 · '+goal.name,index:points.length-1,photo:goal.photo,edgeId:null})
-  return {points,steps,edgeIds,seconds:Math.ceil(elapsed),meters:Math.round(cost.get(goal)),minutes:Math.ceil(cost.get(goal)/60),entrance:goal.name}
+  return {points,steps,edgeIds,seconds:Math.ceil(elapsed),meters:Math.round(cost.get(goal)),minutes:Math.ceil(cost.get(goal)/60),entrance:goal.name,entranceId:goal.id}
  }
  return {route,version:pkg.version}
 }
