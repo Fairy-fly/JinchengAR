@@ -32,6 +32,16 @@ with tempfile.TemporaryDirectory() as tmp,ThreadingHTTPServer(('127.0.0.1',0),Ha
  def act(name):
   tap('cast',delay=560 if record else 100)
   tap('act',name,60)
+ if '--slow' in sys.argv:
+  # Delay the first batch beyond the duration of the turn.
+  import time
+  stalled=[True]
+  def slow(route):
+   if stalled[0]:
+    stalled[0]=False
+    time.sleep(2.4)
+   route.continue_()
+  p.route('**/characters/rear/**',slow)
  state('wave idle')
  p.wait_for_timeout(950)
  tap('search')
@@ -41,6 +51,7 @@ with tempfile.TemporaryDirectory() as tmp,ThreadingHTTPServer(('127.0.0.1',0),Ha
  tap('plan',delay=1050)
  tap('walk')
  state('walk')
+ p.wait_for_function("Number(document.querySelector('#sprite canvas').dataset.frame)<=-14")
  p.wait_for_timeout(1030)
  p.screenshot(path=out/'lead.png')
  p.locator('#sprite canvas').tap()
@@ -54,7 +65,7 @@ with tempfile.TemporaryDirectory() as tmp,ThreadingHTTPServer(('127.0.0.1',0),Ha
  act('idle')
  state('idle')
  p.wait_for_timeout(750)
- if not record:
+ if not record and '--slow' not in sys.argv:
   for i in range(6):
    tap('cast');tap('who',i)
    act('lead');state('walk')
