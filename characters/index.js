@@ -12,10 +12,11 @@ const pi=Math.PI
 // Reverse the turning sequence on interruption rather than cutting to the face.
 const paces=[1,1.12,.95,.87,.92,.89]
 function journey(id,frame,canvas){
- let state='front',intent='face',phase=0,clock=0,speed=1,glanceIn=0,waiting=0,stalled=0
+ let state='front',intent='face',phase=0,clock=0,speed=1,glanceIn=0,waiting=0,stalled=0,pending=0
  const name=()=>({go:'turn',back:'turnBack',stride:speed>1.16?'brisk':'walk',hold:'wait',peek:'lookBack',return:'resume',front:'idle'})[state]
  function switchTo(next,t=0){state=next;phase=t;canvas.dataset.action=name()}
  function request(mode){
+  if(intent!==mode){pending=0;stalled=0}
   intent=mode
   if(mode==='lead'||mode==='brisk'){
    clock=mode==='lead'?2.8:2.15
@@ -31,7 +32,19 @@ function journey(id,frame,canvas){
   if(mode==='face'&&state==='peek')switchTo('return',phase)
   if(state==='hold'&&mode==='check')glanceIn=0
  }
+ // On cold mobile connections keep the current pose until the next frame
+ // arrives. New navigation commands must be able to cancel a pending step.
+ function awaitPose(n,dt){
+  const im=frame(-n)
+  if(im.complete&&im.naturalWidth){pending=stalled=0;return -n}
+  pending=n;stalled+=dt
+  if(im.complete||stalled>12){
+   pending=stalled=0;switchTo('front');intent='face';return 0
+  }
+  return null
+ }
  function tick(dt){
+  if(pending)return awaitPose(pending,dt)
   if(state==='front')return 0
   const pace=paces[id],turn=dt*17*pace,step=dt*12*pace
   let n=13,direction=1
@@ -69,16 +82,11 @@ function journey(id,frame,canvas){
    }
    if(phase===0&&direction<0){glanceIn=4.5+id*.33;switchTo('hold')}
   }
-  const im=frame(-n)
-  for(let k=1;k<=4;k++)if(n+k*direction>0&&n+k*direction<=53)frame(-(n+k*direction))
-  if(!im.complete||!im.naturalWidth){
-   stalled+=dt
-   if(stalled>1.25){switchTo('front');intent='face';return 0}
-   return null
-  }
-  stalled=0;return -n
+  const pose=awaitPose(n,dt)
+  for(let k=1;k<=9;k++)if(n+k*direction>0&&n+k*direction<=53)frame(-(n+k*direction))
+  return pose
  }
- return {request,tick,active:()=>state!=='front',clear(){intent='face';switchTo('front')}}
+ return {request,tick,active:()=>state!=='front',clear(){pending=stalled=0;intent='face';switchTo('front')}}
 }
 
 
@@ -97,7 +105,9 @@ export function createSpirit(container,index=0){
  function frame(n){
   let im=cache.get(n)
   if(!im){
-   im=new Image();im.decoding='async';im.src=src(i,n)
+   im=new Image();im.decoding='async'
+   if(n<0||n===1)im.fetchPriority='high'
+   im.src=src(i,n)
    if(cache.size>=20)cache.delete(cache.keys().next().value)
   }else cache.delete(n)
   cache.set(n,im);return im
@@ -235,6 +245,7 @@ export function createSpirit(container,index=0){
    const image=travel.tick(dt)
    if(image!==0){
     if(image){action='idle';t=0;gx=gy=0;draw(image,0)}
+    else if(!lastDraw)draw(1,0)
     wake();return
    }
    const name=afterTurn||'idle';afterTurn='';enter('idle');play(name,true)
@@ -251,6 +262,7 @@ export function createSpirit(container,index=0){
    release=null;mirrored=r.flip;enter(r.name)
   }
   const fps=i?(action==='idle'?7:action==='fly'?6:action==='land'?7:action==='guide'?9:11)*[1,1,.94,.91,.8,.84][i]:24
+  if(!lastDraw&&!frame(1).complete){wake();return}
   t+=dt*fps*(next?1.65:1)
   if(next&&t>=32){enter(next==='guide'?'toGuide':'toWave');next=''}
   if(hover&&action==='fly'&&t>=(i?7:36))t-=i?3:20
