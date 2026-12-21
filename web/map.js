@@ -16,7 +16,9 @@ function pins(){
   if(!p)return
   const a=x+p.x*w,b=y+p.y*w*.72,label=p.name.replace('锦城物流服务中心','物流中心').replace('大楼 · ',' · '),r=label.length*7+13
   if(a<left-20||a>innerWidth+20||b<70||b>height+135)return
-  if(!kind&&(a<left+r||a>innerWidth-r||b<128||b>height+95||bounds.some(([u,v,l])=>Math.abs(a-u)<r+l&&Math.abs(b-v)<42)))return
+  if(!kind&&(a<left+r||a>innerWidth-r||b<128||b>height+95))return
+  // Destination has priority when both places share a building.
+  if(bounds.some(([u,v,l])=>Math.abs(a-u)<r+l&&Math.abs(b-v)<42))return
   bounds.push([a,b,r])
   list.push(`<button class="pin ${kind}" style="left:${100*p.x}%;top:${100*p.y}%" data-go="pick" data-id="${p.id}">${label}</button>`)
  }

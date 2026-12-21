@@ -27,6 +27,25 @@ assert.equal(search('X305')[0].room,'X305')
 for(const q of ['东北门','东园13栋','95广场','八食堂','E405','未知地点','111栋'])assert.deepEqual(search(q),[])
 console.log('Passed',places.length,'places,',places.length**2,'routes')
 const fixed=require('./cases.cjs')
+Object.assign(fixed,{
+ '一食堂':[34],'二食堂':[35],'三食堂':[36],'四食堂':[37],'五食堂':[38],
+ '二食堂二楼':[35],'三食堂1楼':[],'四食堂一楼':[37],'五食堂２楼':[38],
+ '东区22栋洗衣房':[25],'西区2栋洗衣房':[24],'东园二十二栋洗衣点':[25],
+ '东区2栋洗衣房':[],'西区22栋洗衣房':[],'仁爱南门':[4],
+ '五栋':[56,77],'东园五栋':[56],'西园十一号楼':[83],'二十二栋':[72],
+ '十栋':[61,82],'二十栋':[70],'东区十三栋':[]
+})
+const saved=JSON.parse(JSON.stringify([7,...['X305','X306','A101'].map(q=>Campus.placeKey(search(q)[0]))]))
+assert.deepEqual(saved,[7,'X305','X306','A101'])
+assert.equal(Campus.savedPlace(saved[0]),places[7])
+assert.match(Campus.savedPlace(saved[1]).location,/X305 · 单号/)
+assert.match(Campus.savedPlace(saved[2]).location,/X306 · 双号/)
+assert.equal(Campus.savedPlace('unknown'),undefined)
+for(const [a,b] of [[34,36],[23,55],[10,50],[42,43]]){
+ const shared=route(a,b)
+ assert.equal(shared.meters,0)
+ assert(!shared.steps.some(s=>s.text.includes('到达')))
+}
 const queries=Object.keys(fixed)
 assert(queries.length>=100)
 for(const [q,expected] of Object.entries(fixed)){

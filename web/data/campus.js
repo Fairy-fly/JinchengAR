@@ -194,13 +194,40 @@ function nearestSegment(x,y,r){
 }
 const clean=q=>String(q??'').normalize('NFKC').toUpperCase().replace(/[\s·.\-]/g,'').replace(/幢/g,'栋')
 const terms=places.map(p=>[p.name,...p.aliases,p.category].map(clean))
+const numerals='零一二三四五六七八九'
+const dormNumbers=new Map(Array.from({length:22},(_,i)=>{
+ const n=i+1
+ const name=n<10?numerals[n]:(n>=20?'二':'')+'十'+(n%10?numerals[n%10]:'')
+ return [name,String(n)]
+}))
+// Preserve room numbers without changing legacy numeric IDs in saved lists.
+const placeKey=p=>p.room||p.id
+function savedPlace(key){
+ if(Number.isInteger(key))return places[key]
+ if(typeof key==='string'&&/^[ABCXZD]\d{3,4}$/.test(key))return search(key)[0]
+}
 function search(q){
  let s=clean(q)
  if(!s)return String(q??'').trim()?[]:places.slice()
  if(/^[ABCXZD]$/.test(s))s+='教'
  if(/^[0-9]+$/.test(s)&&s!=='59')return []
  if(/^(?:[东西][园区]?)?\d+(?:栋|号楼)宿舍$/.test(s))s=s.slice(0,-2)
- if(/^\d+栋洗衣房$/.test(s)&&s!=='22栋洗衣房')return []
+ s=s.replace(/[一二三四五六七八九十]+(?=栋|号楼|号宿舍|号公寓)/,name=>dormNumbers.get(name)??name)
+ const laundry=s.match(/^([东西])?[区园]?(?:宿舍)?(\d+)(?:栋|号楼)(?:洗衣房|洗衣点|洗衣|干洗店|干洗)$/)
+ if(laundry){
+  const [,side,n]=laundry
+  if(n==='22'&&side!=='西')return [places[25]]
+  if(n==='2'&&side==='西')return [places[24]]
+  return []
+ }
+ if(s==='仁爱南门')return [places[4]]
+ const meal=s.match(/^(?:学生|第)?([一二三四五六七1-7])食堂(?:([一二三123])楼)?$/)
+ if(meal){
+  const n=Number(meal[1])||numerals.indexOf(meal[1])
+  const floor=Number(meal[2])||numerals.indexOf(meal[2])
+  if(meal[2]&&![[],[1],[2],[3],[1],[2],[1,2],[1,2]][n].includes(floor))return []
+  return [places[33+n]]
+ }
  const room=s.match(/^([ABCXZD])(?:教)?(\d{3,4})(?:室|教室)?$/)
  if(room){
   const p=places[{A:3,B:4,C:5,X:7,Z:8,D:9}[room[1]]],num=room[2]
@@ -244,8 +271,8 @@ function route(fromId,toId,blocked=[]){
  const steps=[]
  points.forEach((pt,index)=>{
   let text
-  if(!index)text=meters?'从'+a.name+'出发':'已在同一区域，请核对标志'
-  else if(index===points.length-1)text='到达'+b.name+'附近'
+  if(!index)text=meters?'从'+a.name+'出发':'示意图未区分这两处入口，请核对标志'
+  else if(index===points.length-1)text=meters?'到达'+b.name+'附近':'请核对'+b.name+'的现场标志'
   else{
    const diff=heading(pt,points[index+1])-heading(points[index-1],pt)
    if(Math.abs(Math.sin(diff/2))<.27){
@@ -265,5 +292,5 @@ function route(fromId,toId,blocked=[]){
  })
  return {points,meters,minutes,steps,segments,verified:false}
 }
-globalThis.Campus={places,search,route,roads,nearestSegment}
+globalThis.Campus={places,search,route,roads,nearestSegment,placeKey,savedPlace}
 })()

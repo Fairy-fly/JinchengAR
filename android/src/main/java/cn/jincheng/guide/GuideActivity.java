@@ -27,7 +27,9 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
     private final Haptics haptics=new Haptics();
     private final GuideMotion motion=new GuideMotion();
     private volatile boolean stopped;
-    private boolean reduced,vibrate;
+    private volatile boolean reduced;
+    private boolean preferStill,vibrate;
+    private PowerWatch power;
     private long animationStart,firstShown;
     private String landmark;
     private volatile long latestGuidance;
@@ -66,6 +68,10 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
     private static final float[] ARROW={0,.48f,.36f,.05f,.13f,.1f,.13f,-.42f,-.13f,-.42f,-.13f,.1f,-.36f,.05f};
 
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    private void applyPower(boolean low){
+        reduced=low||preferStill||!android.animation.ValueAnimator.areAnimatorsEnabled();
+        limit=low?15000:30000;
+    }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -86,10 +92,9 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         landmark=getIntent().getStringExtra("landmark");
         if(landmark==null)landmark="";
         vibrate=getIntent().getBooleanExtra("haptics",true);
-        boolean low=new PowerWatch(this,v->{}).read();
-        reduced=low||getIntent().getBooleanExtra("reduced",false)||
-            !android.animation.ValueAnimator.areAnimatorsEnabled();
-        limit=low?15000:30000;
+        preferStill=getIntent().getBooleanExtra("reduced",false);
+        power=new PowerWatch(this,this::applyPower);
+        applyPower(power.low);
         layer=new GuideLayer(this,index,reduced);
         root.addView(layer);
         LinearLayout ribbon=new LinearLayout(this);
@@ -125,9 +130,12 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         hint.setPadding(0,0,0,dp(6));
         footer.addView(hint);
         LinearLayout actions=new LinearLayout(this);
+        android.content.res.Configuration config=getResources().getConfiguration();
+        boolean stacked=config.screenWidthDp<280||config.screenWidthDp<230*config.fontScale;
+        if(stacked)actions.setOrientation(LinearLayout.VERTICAL);
         Button exit=action("返回地图",0xff264f48,Color.WHITE);
         exit.setOnClickListener(v->finish());
-        actions.addView(exit,new LinearLayout.LayoutParams(0,dp(52),1));
+        actions.addView(exit,new LinearLayout.LayoutParams(stacked?-1:0,-2,stacked?0:1));
         confirm=action("我已停稳",0xffb7f4d7,0xff0c4236);
         confirm.setOnClickListener(v->{
             if(!stopped){
@@ -140,8 +148,8 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
                 finish();
             }else hideGuidance();
         });
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(52),1.3f);
-        lp.leftMargin=dp(10);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(stacked?-1:0,-2,stacked?0:1.3f);
+        if(stacked)lp.topMargin=dp(6);else lp.leftMargin=dp(10);
         actions.addView(confirm,lp);
         footer.addView(actions);
         root.addView(footer,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
@@ -152,7 +160,9 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         android.graphics.drawable.GradientDrawable background=new android.graphics.drawable.GradientDrawable();
         background.setCornerRadius(dp(20));background.setColor(color);
         button.setBackground(background);
-        button.setPadding(dp(4),0,dp(4),0);
+        button.setMinHeight(dp(52));
+        button.setSingleLine(false);
+        button.setPadding(dp(4),dp(6),dp(4),dp(6));
         button.setTextColor(foreground);button.setTextSize(16);
         button.setText(text);
         button.setHapticFeedbackEnabled(vibrate);
@@ -201,11 +211,13 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
 
             freshFrame=entered=SystemClock.elapsedRealtime();
             running=true;
+            power.start();
             handler.postDelayed(watchdog,250);
             surface.onResume();
         }catch(Exception|LinkageError e){fail("无法开启空间跟踪，请使用普通引导");}
     }
     @Override public void onPause(){
+        power.stop();
         handler.removeCallbacks(watchdog);
         hideGuidance();
         surface.onPause();
@@ -379,7 +391,8 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         }
         if(animationStart==0)animationStart=t;
         long elapsed=t-animationStart;
-        float ahead=.05f+.65f*GuideMotion.progress(elapsed,reduced);
+        boolean still=reduced;
+        float ahead=.05f+.65f*GuideMotion.progress(elapsed,still);
         float fx=p.tx()+ahead*x,fz=p.tz()+ahead*z;
         if(!project(fx,p.ty(),fz)){waitFor("请重新对准前方地面");return;}
         xy[GuideLayer.FOOT_X]=point[0];
@@ -390,7 +403,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         h=Math.min(h,Math.min(xy[GuideLayer.FOOT_X],width-xy[GuideLayer.FOOT_X])*2.45f);
         if(h<height*.08f){waitFor("请重新对准前方地面");return;}
         xy[GuideLayer.HEIGHT]=h;
-        present(xy,GuideMotion.frame(elapsed,reduced),t);
+        present(xy,GuideMotion.frame(elapsed,still),t);
     }
 }
 
