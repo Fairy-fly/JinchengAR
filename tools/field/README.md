@@ -16,7 +16,7 @@
     python tools/field/field.py sample --app 0.9.1 --data v1 --mode map -o map.json
     python tools/field/field.py sample --app 0.9.1 --data v1 --mode ar -o ar.json
 
-默认 1200 秒，每 5 秒一轮。--seconds 可设 1 至 86400 秒，--interval 可设 2 至 60 秒。Ctrl+C 保留已有轮次，耗时不足不计为完整试走。输出路径必须不存在，父目录应先建立。抽样命令只有 getprop ro.product.model、dumpsys gfxinfo cn.jincheng.guide framestats、dumpsys meminfo cn.jincheng.guide 和 dumpsys battery。原始响应不写盘，不采集定位、日志、屏幕、录音、设备序列号或账号。机型只保留小米 13 标签或待核，厂商代号需人工确认。参考 [Android dumpsys 文档](https://developer.android.com/tools/dumpsys)。
+默认 1200 秒，每 5 秒一轮。--seconds 可设 1 至 86400 秒，--interval 可设 2 至 60 秒。Ctrl+C 保留已有轮次，耗时不足不计为完整试走。输出路径必须不存在，父目录应先建立。抽样命令只有 getprop ro.product.model、必要时读取 getprop ro.product.marketname、pidof cn.jincheng.guide、通过设备端过滤的 dumpsys window 确认目标页面是否在前台、dumpsys gfxinfo cn.jincheng.guide framestats、dumpsys meminfo cn.jincheng.guide 和 dumpsys battery。原始响应不写盘，不采集定位、日志、屏幕、录音、设备序列号或账号。机型只保留小米 13 标签或待核，仅有厂商代号时仍需人工确认。应用未启动时不开始采样，开始前须确认目标页面在前台。锁屏、切换应用或无法确认焦点时丢弃该轮及恢复首轮帧耗时，报告标明中断。前台检查是定时抽样，不能排除两次检查之间短暂切换。参考 [Android dumpsys 文档](https://developer.android.com/tools/dumpsys)。
 
 - 帧数据仅取 Flags 为 0 的有效完成记录，按 IntendedVsync 去重，多个窗口同时间保留最大耗时。首个非空缓存用作基线，后续只取时间戳更新的帧。P95 按抽到的 FrameCompleted 减 IntendedVsync 计算，使用向上取整的分位序号。缓冲区滚动、进程切换和设备厂商差异可能导致漏帧，原生 AR 渲染与 WebView 可能不完整。不要把抽样帧数除以总时长来推算 FPS。30 FPS 与 95% 帧不超过 40 ms 的验收仍需连续帧跟踪，并确认发热降档后路书可读。
 - 峰值内存为抽样 PSS 最大值，温升为电池最高温减首次电池温度。充电、供电信息不明或电量回升时不估算耗电。USB 调试常伴随充电，如需耗电对比，使用已授权的无线调试并保持设备自然放电。ADB 查询本身有开销。间隔异常按超过预设间隔的 1.5 倍计，空帧轮次单列。设备离线、字段不兼容或应用不在前台时应重采。

@@ -111,16 +111,66 @@ class Tests(unittest.TestCase):
         def fake(cmd,**kwargs):
             calls.append(cmd)
             self.assertNotIn("reset",cmd)
-            out={"getprop":"Xiaomi 13","gfxinfo":FRAMES,"meminfo":"TOTAL PSS: 1024","battery":BATTERY}
+            if "mCurrentFocus" in cmd[-1]:
+                return subprocess.CompletedProcess(cmd,0,b"mCurrentFocus=Window{cn.jincheng.guide/.GuideActivity}")
+            out={"pidof":"1234","getprop":"Xiaomi 13","gfxinfo":FRAMES,"meminfo":"TOTAL PSS: 1024","battery":BATTERY}
             return subprocess.CompletedProcess(cmd,0,next(v for k,v in out.items() if k in cmd).encode())
         args=Namespace(seconds=5,interval=5,app="secret",data="hidden",mode="ar")
         with patch.object(sampler.subprocess,"run",fake),patch.object(sampler.time,"sleep"),patch.object(
             sampler.time,"monotonic",side_effect=[0,0,0,0,5,5]):
             run=sampler.sample(args)
         self.assertEqual(sampler.summarize(run)["frames"],0)
-        self.assertEqual(len(calls),8)
+        self.assertEqual(len(calls),12)
         self.assertIn("帧",field.report([run,run]))
         self.assertEqual(field.report([run,run]).count("ADB 抽样"),1)
+
+    def test_market_label_and_missing_process(self):
+        args=Namespace(seconds=1, interval=2, app="test", data="test", mode="map")
+        for market, expected in [("Xiaomi 13","xiaomi13-label"),("Xiaomi 13 Pro","unconfirmed"),("","unconfirmed")]:
+            def fake(cmd, **kwargs):
+                if "mCurrentFocus" in cmd[-1]:
+                    return subprocess.CompletedProcess(cmd,0,b"mCurrentFocus=Window{cn.jincheng.guide/cn.jincheng.guide.MainActivity}")
+                values={"ro.product.model":"2211133C","ro.product.marketname":market,"pidof":"1234"}
+                out=next((v for k,v in values.items() if k in cmd),"")
+                return subprocess.CompletedProcess(cmd,0,out.encode())
+            with patch.object(sampler.subprocess,"run",fake),patch.object(sampler.time,"sleep"),patch.object(
+                sampler.time,"monotonic",side_effect=[0,0,1]):
+                run=sampler.sample(args)
+            self.assertEqual(run["device"],expected)
+            self.assertNotIn("2211133C",json.dumps(run))
+        with patch.object(sampler.subprocess,"run",side_effect=[
+            subprocess.CompletedProcess([],0,b"Xiaomi 13"),subprocess.CompletedProcess([],1,b"")]):
+            with self.assertRaisesRegex(ValueError,"进程"):
+                sampler.sample(args)
+
+        with patch.object(sampler.subprocess,"run",side_effect=[
+            subprocess.CompletedProcess([],0,b"Xiaomi 13"),subprocess.CompletedProcess([],0,b"1234"),
+            subprocess.CompletedProcess([],1,b"")]):
+            with self.assertRaisesRegex(ValueError,"前台"):
+                sampler.sample(args)
+
+    def test_focus_interruption(self):
+        focus=iter([True,True,False,True,True])
+        next_frame=iter(range(1,6))
+        def fake(cmd,**kwargs):
+            if "mCurrentFocus" in cmd[-1]:
+                out="cn.jincheng.guide/.MainActivity" if next(focus) else ""
+            elif "gfxinfo" in cmd:
+                frame=next(next_frame)*1000000000
+                out=f"Flags,IntendedVsync,FrameCompleted\n0,{frame},{frame+12000000}"
+            else:
+                out="Xiaomi 13" if "getprop" in cmd else "1234"
+            return subprocess.CompletedProcess(cmd,0,out.encode())
+        args=Namespace(seconds=6,interval=2,app="0.9.6",data="test",mode="map")
+        with patch.object(sampler.subprocess,"run",fake),patch.object(sampler.time,"sleep"),patch.object(
+            sampler.time,"monotonic",side_effect=[0,0,0,0,2,2,2,4,4,4,6,6]):
+            run=sampler.sample(args)
+        self.assertEqual([r["frameUs"] for r in run["samples"]],[[12000],[],[],[12000]])
+        self.assertEqual(sampler.summarize(run)["missed"],1)
+        self.assertIn("采样不完整",field.report([run]))
+        for r in run["samples"]:
+            r.pop("focused")
+        self.assertEqual(sampler.summarize(run)["unknown"],4)
 
     def test_cli(self):
         with tempfile.TemporaryDirectory() as temp:

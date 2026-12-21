@@ -200,6 +200,9 @@ def report(packets):
             mode = MODES[run["mode"] == "ar"]
             model = "小米 13 标签" if run.get("device") == "xiaomi13-label" else "机型待核"
             out.append(f"### ADB 抽样 {i} · {mode} · {model}（未复核）")
+            out.append(f"目标页未在前台或无法确认 {s['missed']} 次，旧记录缺少前台状态 {s['unknown']} 次。")
+            if not s['frames'] or s['missed'] or s['unknown']:
+                out.append("采样不完整，不能作为连续前台性能验收依据。")
             out.append(f"跨度 {s['duration']} 秒，共 {s['polls']} 次采样，间隔异常 {s['gaps']} 次，无新增帧 {s['empty']} 次。抽到 {s['frames']} 帧，P95 {metric('p95')} ms。")
             out.append(f"采样峰值 PSS {metric('pss')} MiB，电池最高温相对起点上升 {metric('heat')} ℃，电量下降 {metric('power')} 个百分点。")
     out.append("抽样不证明连续行走或稳态 FPS。电池温度不代表机身温度。充电、供电状态未知或电量回升时不估算耗电。")
@@ -224,7 +227,10 @@ def main():
         require(not args.o.exists())
         if args.action == "sample":
             require(2 <= args.interval <= 60 and 1 <= args.seconds <= 86400)
-            result = json.dumps(sample(args), ensure_ascii=False, indent=2)
+            try:
+                result = json.dumps(sample(args), ensure_ascii=False, indent=2)
+            except ValueError as exc:
+                p.error(str(exc))
         else:
             result = report(json.loads(f.read_text(encoding="utf-8-sig")) for f in args.files)
         with args.o.open("x", encoding="utf8") as out:

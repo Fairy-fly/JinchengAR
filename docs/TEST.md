@@ -1,3 +1,10 @@
+# 0.9.6 复现与真机记录
+
+- 从 GitHub 的 v0.9.6 标签下载 ZIP，在独立临时目录核对提交 16774bc，运行 python tools/standalone.py、node tools/data/test.cjs 和 pwsh -File android/build.ps1。离线 HTML 与公开下载逐字节一致。测试签名 APK 与正式 APK 比较了 1,112 个非签名文件，16 个文本文件只有 CRLF 与 LF 的差别。两种签名不能混用。
+- Android 16 模拟器的安装、飞行模式和路书恢复见 [手机版检查](UPDATE-0.9.6.md)。WebKit 手机尺寸测试不能替代 iPhone 实机。
+- 小米 13、Android 16，手动安装正式包后已确认版本码 8 和主界面启动。锁屏后的 90 秒采样没有新增帧，不计入性能验收。未验证 ARCore 跟踪、户外续航和真实入口。
+- 现场采样工具在 main 分支更新。使用 python -m unittest discover -s tools/field/tests 检查机型标签、前后台切换及旧记录兼容性。真机测试步骤见 [采样说明](../tools/field/README.md)。
+
 # 0.9.0 验证记录
 
 | 检查 | 结果 |
