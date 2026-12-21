@@ -2,7 +2,7 @@ const CACHE='jcar-CACHE_TAG',files=/*paths*/
 const essential=files.filter(f=>!/^characters\/(?:rear\/)?\d\//.test(f)||f.endsWith('/1.webp'))
 // Preserve unchanged front poses and 0.9.2 travel frames. Preserve offline
 // installations on upgrade without carrying forward scripts, data or pages.
-const previous=['jcar-c7423eaaad97','jcar-d32e01542dd7','jcar-1839c53f20e6','jcar-766c99d3a615','jcar-d78c3422e331','jcar-e84b3dd12a76']
+const previous=['jcar-504a0842f2a2','jcar-c7423eaaad97','jcar-d32e01542dd7','jcar-1839c53f20e6','jcar-766c99d3a615','jcar-d78c3422e331','jcar-e84b3dd12a76']
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(CACHE)
  await c.addAll(essential.map(f=>new Request(f,{cache:'reload'})))

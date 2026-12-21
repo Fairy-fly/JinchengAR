@@ -8,7 +8,7 @@
 
 <img src="docs/QR.png" width="184" alt="扫码打开校园导览">
 
-**[0.9.5 户外路书和单手操作](docs/UPDATE-0.9.5.md)**　·　[0.9.4 入口避让和现场资料预检](docs/UPDATE-0.9.4.md)　·　[98 个地点覆盖清单](docs/COVERAGE.md)　·　[0.9.3 离线路网验签与恢复](docs/UPDATE-0.9.3.md)
+**[0.9.6 手机搜索与沙盘标注](docs/UPDATE-0.9.6.md)**　·　[0.9.5 户外路书和单手操作](docs/UPDATE-0.9.5.md)　·　[0.9.4 入口避让和现场资料预检](docs/UPDATE-0.9.4.md)　·　[98 个地点覆盖清单](docs/COVERAGE.md)　·　[0.9.3 离线路网验签与恢复](docs/UPDATE-0.9.3.md)
 
 **[0.9.2 花灵同行](docs/UPDATE-0.9.2.md)**　·　[查看转身带路与回望录屏](https://github.com/Fairy-fly/JinchengAR/releases/latest/download/motion.mp4)
 

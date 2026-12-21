@@ -20,7 +20,13 @@ class Handler(SimpleHTTPRequestHandler):
      return
   super().do_GET()
 
-with ThreadingHTTPServer(('127.0.0.1',0),Handler) as srv,sync_playwright() as pw:
+class TestServer(ThreadingHTTPServer):
+ daemon_threads=False
+ def __exit__(self,*args):
+  self.shutdown()
+  return super().__exit__(*args)
+
+with TestServer(('127.0.0.1',0),Handler) as srv,sync_playwright() as pw:
  Thread(target=srv.serve_forever,daemon=True).start()
  url=f'http://127.0.0.1:{srv.server_port}'
  for engine in [pw.chromium,pw.webkit]:
