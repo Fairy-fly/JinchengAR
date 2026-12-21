@@ -71,3 +71,31 @@ progress{display:block;width:100%;height:6px;accent-color:var(--sea);margin:10px
 @media(min-width:850px){header,section{left:32px;right:auto;width:375px}section{bottom:30px;max-height:70vh}header{top:30px}aside{bottom:30px;right:32px}#sprite{left:391px;bottom:22px;width:190px;height:260px}dialog{margin:auto;border-radius:26px}}
 @media(max-height:650px){section{padding:12px 15px}aside{gap:3px;bottom:calc(var(--panel) + 4px)}aside button:nth-child(n+3){display:none}header{top:8px}#sprite{height:19vh}}
 @media(prefers-reduced-motion:no-preference){dialog[open]{animation:in .2s ease-out}@keyframes in{from{opacity:.2;transform:translateY(16px)}}}
+
+/* Route card and one-handed controls */
+body[data-mode=walk] section{max-height:56dvh}
+section .cue h2{font-size:24px;line-height:1.32;overflow-wrap:anywhere}
+.cue h2[data-turn=left]:before{content:'↰ ';color:var(--sea)}
+.cue h2[data-turn=right]:before{content:'↱ ';color:var(--sea)}
+section p,article p{font-size:16px}
+section button,article button,aside .icon,header .bar button,article label.item{min-height:48px}
+body .icon:not(.avatar){width:48px;height:48px}
+section .row button{padding-inline:5px}
+.large section h2,.large article h2{font-size:26px}
+.large .cue h2{font-size:30px}
+.large :is(section,article) :is(p,small,.item,button){font-size:18px}
+.large section .home{font-size:15px}
+.large section{max-height:55dvh}
+.contrast{--sea:#00483d;--paper:#fff;--ink:#081716;--sub:#182524;--line:#677873;--soft:#e3efee;color:var(--ink)}
+.contrast :is(section,article){border:2px solid var(--ink)}
+.contrast :is(section,article) button{box-shadow:inset 0 0 0 1px var(--sea)}
+.lefty section>.row:has(.primary),.lefty .cue{flex-direction:row-reverse}
+@media(max-width:849px){
+ .lefty aside{left:16px;right:auto}
+ .lefty #sprite{right:10px;left:auto}
+}
+@media(max-width:360px){
+ section{left:8px;right:8px;padding-inline:12px}
+ section .row,section .bar{gap:4px}
+ section .row button{padding-inline:2px}
+}
