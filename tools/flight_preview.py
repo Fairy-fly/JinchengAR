@@ -29,13 +29,38 @@ with sync_playwright() as pw:
   click('.fl');shot('turn',880)
   click('#hunt [data-travel=walk]')
   wait_cycle(54,69)
-  shot('walk',2200)
+  def cycles():
+   return p.locator('.fpilot canvas').evaluate('el=>Number(el.dataset.walkCycles)')
+  def cadence(level,name):
+   click('[data-speed="'+str(level)+'"]')
+   p.wait_for_timeout(900)
+   start=cycles()
+   p.wait_for_timeout(1450)
+   progress=cycles()-start
+   shot(name,150)
+   return progress
+  shot('walk',1250)
+  gentle=cadence(1,'slow')
+  click('[data-speed="0"]')
+  p.wait_for_selector('[data-motion=waiting]')
+  wait_cycle(39,41)
+  p.screenshot(path=dest/('wait-'+engine.name+'.png'))
+  fixed=cycles()
+  p.wait_for_timeout(1350)
+  assert cycles()==fixed
+  click('[data-speed="3"]')
+  p.wait_for_selector('[data-motion=resume]')
+  wait_cycle(54,69)
+  quick=cadence(3,'fast')
+  print('walk cycles',engine.name,gentle,quick,flush=True)
+  assert quick>gentle*1.45 and gentle>0
+  click('[data-speed="2"]')
   if chrome:
    p.wait_for_function("document.querySelector('.fpilot canvas').dataset.glancing==='1'",timeout=18000)
    shot('autolook',1050)
    p.wait_for_function("document.querySelector('.fpilot canvas').dataset.glancing==='0'")
    wait_cycle(54,69)
-   shot('step',1300)
+  shot('step',900)
   click('.fstop');shot('wait',1900)
   click('.fstop');shot('go')
   wait_cycle(54,69)

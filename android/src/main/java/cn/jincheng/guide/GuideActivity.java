@@ -34,6 +34,9 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
     private long missingSince;
     private TextView routeTitle;
     private Plane ground;
+    private final GroundTrace trace=new GroundTrace();
+    private long rebaseAfter;
+    private boolean showingWait;
     private boolean depthEnabled;
     private float ambient=1;
     private long lightTime;
@@ -384,7 +387,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
     }
     private void clearAnchor(){
         if(anchor!=null){anchor.detach();anchor=null;motion.reset();lightTime=0;ambient=1;}
-        animationStart=0;ground=null;lastLead=0;
+        animationStart=0;ground=null;lastLead=0;trace.reset();rebaseAfter=0;
     }
     private void waitFor(String text){
         clearAnchor();
@@ -401,6 +404,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
     private void present(float[] xy,int frame,long time,Path occlusion){
         previous="";
         latestGuidance=time;
+        final boolean waiting=leg!=null&&motion.waiting();
         runOnUiThread(()->{
             if(!running||failed)return;
             long now=SystemClock.elapsedRealtime();
@@ -408,7 +412,11 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
             if(firstShown==0){
                 firstShown=now;
                 if(vibrate)haptics.cue(layer,"align");
-                status.setText(leg==null?"已对准参考方向，请核对现场标志":"沿当前路段前进 · 注意观察周围");
+            }
+            if(now==firstShown||showingWait!=waiting){
+                showingWait=waiting;
+                status.setText(leg==null?"已对准参考方向，请核对现场标志":
+                    waiting?"我在前面等你 · 留意周围":"沿当前路段前进 · 注意观察周围");
             }
             if(!ready&&now-firstShown>=900){
                 ready=true;
@@ -482,24 +490,25 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         if(anchor.getTrackingState()!=TrackingState.TRACKING){waitFor("正在重新识别地面");return;}
         Pose p=anchor.getPose();
         while(ground.getSubsumedBy()!=null)ground=ground.getSubsumedBy();
-        if(ground.getTrackingState()!=TrackingState.TRACKING||eye.ty()-p.ty()<.8||eye.ty()-p.ty()>2.2||
-            Math.abs(ground.getCenterPose().ty()-p.ty())>.15f){
+        if(ground.getTrackingState()!=TrackingState.TRACKING||
+            !trace.update(t,eye.tx(),eye.ty(),eye.tz(),p.tx(),p.ty(),p.tz(),ground.getCenterPose().ty())){
             waitFor("请停稳，重新扫描路面");return;
         }
         float ax=p.tx(),az=p.tz();
+        p=Pose.makeTranslation(ax,trace.floor,az);
         if(animationStart==0)animationStart=t;
         long elapsed=t-animationStart;
         boolean still=reduced;
         int clip=motion.projectedClip(elapsed,still,0);
         float drift=0;
         if(leg!=null){
-            int moving=motion.glide(t,eye.tx(),eye.tz(),Math.toDegrees(target),still);
+            int moving=motion.glide(t,trace.x,trace.z,Math.toDegrees(target),still);
             target=motion.course();
             clip=motion.projectedClip(elapsed,still,moving);
             drift=motion.drift;
             float lead=motion.lead;
             float sn=(float)Math.sin(target),cs=(float)Math.cos(target);
-            float ox=motion.centerX,oz=motion.centerZ;
+            float ox=motion.centerX+trace.originX,oz=motion.centerZ+trace.originZ;
             if(Math.hypot(ox-eye.tx(),oz-eye.tz())>.65){
                 motion.reset();waitFor("位置跳动，请停稳重新确认路面");return;
             }
@@ -507,7 +516,12 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
             while(lead>1.65f&&!ground.isPoseInPolygon(
                     Pose.makeTranslation(ox+lead*sn,p.ty(),oz-lead*cs)))lead-=.10f;
             if(lead<=1.65f){waitFor("请停稳，将镜头对准前方平坦路面");return;}
-            if(lastLead>0)lead=Math.min(lead,lastLead+.001f*(t-lastLeadTime));
+            if(lastLead>0){
+                if(lastLead-lead>.12f+.002f*(t-lastLeadTime)){
+                    waitFor("请停稳，重新扫描前方地面");return;
+                }
+                lead=Math.min(lead,lastLead+.001f*(t-lastLeadTime));
+            }
             lastLead=lead;lastLeadTime=t;
             p=Pose.makeTranslation(ox+lead*sn,p.ty(),oz-lead*cs);
             if(!ground.isPoseInPolygon(p)){waitFor("请停稳，将镜头对准前方平坦路面");return;}
@@ -528,7 +542,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         float ahead=leg==null?.05f+.65f*motion.approach(elapsed,still):walking?.05f:.05f+.21f*motion.approach(elapsed,still);
         float fx=p.tx()+ahead*x-drift*z,fz=p.tz()+ahead*z+drift*x;
         if(leg!=null&&walking){
-            if(!motion.place(t,ax,az,fx,fz,still)){
+            if(!motion.place(t,trace.originX,trace.originZ,fx,fz,still)){
                 waitFor("位置跳动，请停稳重新确认路面");return;
             }
             fx=motion.footX;fz=motion.footZ;
@@ -536,6 +550,20 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         }
         if(!ground.isPoseInPolygon(Pose.makeTranslation(fx,p.ty(),fz))){
             waitFor("请补扫花灵脚下的地面");return;
+        }
+        // Transfer to a nearby anchor without restarting the gait.
+        if(leg!=null&&Math.hypot(fx-ax,fz-az)>4.5&&t>=rebaseAfter){
+            rebaseAfter=t+1500;
+            try{
+                Anchor next=ground.createAnchor(p);
+                if(next.getTrackingState()==TrackingState.TRACKING){
+                    Pose q=next.getPose();
+                    trace.rebase(q.tx(),q.ty(),q.tz());
+                    anchor.detach();anchor=next;
+                }else next.detach();
+            }catch(com.google.ar.core.exceptions.ResourceExhaustedException ignored){
+                // Retain the existing valid anchor.
+            }
         }
         if(!project(fx,p.ty(),fz)){waitFor("请重新对准前方地面");return;}
         xy[GuideLayer.FOOT_X]=point[0];
@@ -558,4 +586,3 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         present(xy,clip,t,mask);
     }
 }
-

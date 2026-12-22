@@ -115,9 +115,10 @@ public class DirectionTest {
             for(int t=33;t<2400;t+=33){
                 int f=walk.glide(t,t*.0012,0,3,false);
                 if(t>650)check(f>=base&&f<base+16);
-                check(walk.lift==0&&walk.drift==0&&walk.lead==2.25f);
+                check(walk.lift==0&&walk.drift==0&&walk.lead>=2.25f&&walk.lead<=2.71f);
                 check(Math.abs(walk.bank)<2);
             }
+            check(walk.lead>2.55);
             for(int t=2400;t<5400;t+=33)walk.glide(t,2.88,0,3,false);
             check(walk.glide(5401,2.88,0,3,false)==41);
             check(walk.glide(5433,2.88,0,3,true)==planted);
@@ -164,6 +165,32 @@ public class DirectionTest {
             feet.reset();
             check(feet.place(t+600,0,0,20,0,false)&&feet.footX==20);
         }
+        for(int resume:new int[]{8900,11000})for(int dt:new int[]{16,33,65}){
+            GuideMotion companion=new GuideMotion();
+            companion.configure(true,true);
+            double z=0;
+            float slow=0,fast=0,still=0;
+            int turns=0;
+            for(int t=dt;t<14500;t+=dt){
+                double speed=t<2900?.38:t<5900?1.42:t<resume?0:resume==8900?1.9:1.2;
+                z-=speed*dt*.001;
+                int raw=companion.glide(t,0,z,0,false);
+                check(companion.place(t,0,0,0,companion.centerZ-companion.lead,false));
+                int clip=companion.contactClip(raw,false);
+                if(t<2850)slow=companion.lead;
+                if(t<5800)fast=companion.lead;
+                if(t<7500)still=companion.footZ;
+                if(t>=7500&&t<resume){
+                    check(companion.waiting());
+                    check(still==companion.footZ);
+                    if(clip==41)turns++;
+                }
+                if(t>13000)check(!companion.waiting()&&clip>=54&&clip<70);
+            }
+            check(turns>8&&fast>slow+.18&&slow>2.32);
+            companion.reset();
+            check(!companion.waiting());
+        }
         check(GuideMotion.foreground(1000,2));
         check(!GuideMotion.foreground(0,2)&&!GuideMotion.foreground(1900,2));
         check(!GuideMotion.foreground(2500,2)&&!GuideMotion.foreground(1000,Float.NaN));
@@ -171,8 +198,26 @@ public class DirectionTest {
         check(dark<1&&dark>.7f);
         check(GuideMotion.exposure(dark,Float.NaN,33)>dark);
         check(GuideMotion.exposure(1,15f,2000)<=1.12f);
+        // Camera and anchor are corrected together. Keep the walking origin
+        // continuous across new anchors, including after a map correction.
+        GroundTrace trace=new GroundTrace();
+        float shift=0,origin=0;
+        for(int i=0;i<600;i++){
+            if(i==240)shift=.42f;
+            if(i==180||i==400){
+                origin=i*.033f;
+                trace.rebase(0,0,shift-origin);
+            }
+            float eye=shift-i*.033f;
+            check(trace.update(1+33L*i,0,1.55f,eye,0,0,shift-origin,.018f));
+            check(Math.abs(trace.z+i*.033f)<.0001);
+            check(Math.abs(trace.floor-.018f)<.0001);
+        }
+        check(!trace.update(19801,0,1.55f,0,0,0,0,0));
+        trace.reset();
+        check(trace.update(20000,0,1.55f,0,0,0,0,0));
+        check(!trace.update(20350,0,1.55f,0,0,0,0,0));
+        check(!trace.update(20033,Float.NaN,1.55f,0,0,0,0,0));
         System.out.println(checks+" direction checks passed");
     }
 }
-
-

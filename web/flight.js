@@ -159,6 +159,29 @@ window.flightStudio=(host,guide)=>{
  let who=window.currentGuide(),paused=false,turn=0,until=0,last=0,dist=0,side=0,pace=0,t=0,raf,clip='',refresh=0,stream,token=0,disposed=false,recall=0,prev=0
  const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches||document.body.classList.contains('still')
  const shadow=find('.fshadow'),canvas=find('.fpilot canvas')
+ const paceBar=document.createElement('div'),gap=document.createElement('span')
+ paceBar.className='pacebar'
+ paceBar.setAttribute('role','group')
+ paceBar.setAttribute('aria-label','模拟你的步速')
+ paceBar.innerHTML='<span>你的步速</span>'+['停步','慢走','常速','快走'].map((s,i)=>
+   '<button data-speed="'+i+'" aria-pressed="'+(i===2)+'">'+s+'</button>').join('')
+ find('.fpad').prepend(paceBar)
+ gap.className='fgap';stage.append(gap)
+ // The demo has a synthetic pedestrian. It never reads the device location.
+ let level=2,speed=1.12,stopped=false,quiet=0,waitTime=0,spacing=2.59,catchup=0
+ function changeSpeed(i){
+  if(stopped&&i)catchup=1.35
+  level=i
+  for(const b of paceBar.querySelectorAll('button'))b.setAttribute('aria-pressed',Number(b.dataset.speed)===level)
+  if(i){stopped=false;quiet=waitTime=0}
+ }
+ paceBar.onclick=e=>{
+  const button=e.target.closest('[data-speed]')
+  if(!button)return
+  unpin();paused=false;recall=turn=0
+  changeSpeed(+button.dataset.speed)
+  toggle()
+ }
  const pin=document.createElement('button')
  pin.className='fpin';pin.hidden=true;stage.append(pin)
  const tracker=surface(video,stage,pin)
@@ -201,7 +224,7 @@ window.flightStudio=(host,guide)=>{
  function toggle(){
    travel=window.travelMode();walk=travel==='walk'
    guide.setTravelMode(travel)
-   find('.fstop').textContent=paused?(walk?'继续步行':'继续领飞'):'停下等我'
+   find('.fstop').textContent=paused||!level?(walk?'继续步行':'继续领飞'):'停下等我'
    if(!paused&&t>=recall)clip=''
  }
  window.addEventListener('travelmode',toggle)
@@ -230,9 +253,9 @@ window.flightStudio=(host,guide)=>{
  document.addEventListener('visibilitychange',visibility)
  find('.fcam').onclick=camera
  find('.fwho').onclick=()=>{who=(who+1)%6;character()}
- find('.fstop').onclick=()=>{unpin();paused=!paused;turn=0;recall=0;toggle()}
+ find('.fstop').onclick=()=>{unpin();paused=!paused&&level!==0;if(!level)changeSpeed(2);turn=0;recall=0;toggle()}
  for(const dir of [-1,1])find(dir<0?'.fl':'.fr').onclick=()=>{
-  unpin();turn=dir;until=t+2.5;paused=false;recall=0;find('.fstop').textContent='停下等我'
+  unpin();if(!level)changeSpeed(2);turn=dir;until=t+2.5;paused=false;recall=0;find('.fstop').textContent='停下等我'
  }
  actor.onclick=()=>{if(stage.dataset.surface!=='aim'){recall=t+2.6;turn=0;clip=''}}
  actor.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();actor.click()}}
@@ -247,15 +270,27 @@ window.flightStudio=(host,guide)=>{
    const dt=Math.min(.075,(now-last)/1000)
    last=now;t+=dt
    if(t>until)turn=0
-   const near=t<recall,slow=reduced(),run=!paused&&!near
-   const mode=near?'wave':paused?'check':turn<0?'bankLeft':turn>0?'bankRight':'lead'
+   const near=t<recall,slow=reduced()
+   const target=paused||near?0:[0,.55,1.12,1.78][level]
+   speed+=(target-speed)*(1-Math.exp(-dt*(target>speed?4:5)))
+   quiet=level?0:quiet+dt
+   if(quiet>.46)stopped=true
+   waitTime=stopped?waitTime+dt:0
+   catchup=Math.max(0,catchup-dt)
+   const run=!paused&&!near&&!stopped
+   const mode=near?'wave':!run?'check':turn<0?'bankLeft':turn>0?'bankRight':'lead'
+   guide.setPace(run?Math.max(.45,speed/1.12):near?1:0)
    if(clip!==mode||(run&&t>refresh)){
     guide.play(mode);clip=mode;refresh=t+.8
-    panel.textContent=near?'我在这里':paused?'停下等你':(turn<0?'↰  向左':turn>0?'↱  向右':'↑  直行')+(walk?' · 步行':' · 飞行')
    }
    const glance=canvas.dataset.glancing==='1'&&run&&!turn
-   if(glance)panel.textContent='回头等你'
-   else if(atRest)clip=''
+   const title=near?'我在这里':paused?'停下等你':stopped?(waitTime<.7?'收步等你':'我在等你'):
+     turn<0?'↰  向左':turn>0?'↱  向右':glance?'回头等你':!level?'慢下来':
+     catchup>0?'跟上啦，出发':level===1?'放慢脚步':level===3?'加快步伐':'↑  直行'
+   const caption=title+(run&&!glance&&level&&catchup<=0?(walk?' · 步行':' · 飞行'):'')
+   if(panel.textContent!==caption)panel.textContent=caption
+   stage.dataset.motion=near?'recall':paused?'hold':stopped?'waiting':glance?'glance':catchup?'resume':'moving'
+   if(!glance&&atRest)clip=''
    atRest=glance
    pace+=((run&&!glance?1:0)-pace)*(1-Math.exp(-dt*3.4))
    const contact=Number(canvas?.dataset.ground??(walk?1:0))
@@ -266,15 +301,30 @@ window.flightStudio=(host,guide)=>{
    // Pan on moving steps only. A planted foot stays put during a pause.
    const pan=ground*stride*3.9+(1-ground)*dt*3
    side+=(turn-side)*(1-Math.exp(-pan))
-   if(!slow)dist+=stride*ground*foot*4.04+dt*pace*1.65*(1-ground)
+   const advance=stride*ground*foot*4.04+dt*pace*speed*(1-ground)
+   // A short coast increases the gap when the observer stops. The observer
+   // closes the gap while the guide turns forward again. Clamp near the camera.
+   if(!slow){
+    const start=spacing
+    const goal=2.25+Math.min(.46,.31*speed)
+    if(!level&&!paused&&!near)spacing+=advance*.67
+    else if(near||paused||glance)spacing+=(2.05-spacing)*(1-Math.exp(-dt*2.4))
+    else if(catchup>.88)spacing-=speed*dt*.78
+    else if(advance)spacing+=(goal-spacing)*(1-Math.exp(-advance*1.8))
+    spacing=Math.max(1.98,Math.min(3.36,spacing))
+    dist+=Math.max(0,advance+start-spacing)
+   }
    if(!stream)draw(side*.16,dist)
    else if(t>sample){sample=t+.25;ambient()}
    const point=stream&&tracker.update(t)
+   gap.hidden=!!point||slow||stage.dataset.surface==='aim'
+   const value='模拟间距  '+spacing.toFixed(1)+' m'
+   if(gap.textContent!==value)gap.textContent=value
    const depth=point?Math.max(.63,Math.min(1.12,(point.y-.43)/.38)):1
    const ease=1-Math.exp(-dt*(point?19:8))
    anchorX+=((point?point.x:.5+side*(.17-ground*.08))-anchorX)*ease
-   anchorY+=((point?point.y:.81-.034*pace)-anchorY)*ease
-   anchorScale+=((point?depth:1.05-.25*pace)-anchorScale)*ease
+   anchorY+=((point?point.y:.49+.74/spacing)-anchorY)*ease
+   anchorScale+=((point?depth:2.06/spacing)-anchorScale)*ease
    const scale=anchorScale,x=100*anchorX,floor=anchorY
    const altitude=(1-ground)*(.102+(slow?0:.007*Math.sin(2.3*t)))
    const phase=-Number(canvas.dataset.frame)-54

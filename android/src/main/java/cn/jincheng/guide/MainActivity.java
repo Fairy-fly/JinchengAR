@@ -297,7 +297,9 @@ public final class MainActivity extends Activity implements LocationListener {
         declination=new GeomagneticField((float)loc.getLatitude(),(float)loc.getLongitude(),(float)loc.getAltitude(),loc.getTime()).getDeclination();
         compass.declination=declination;
         compass.start();
-        send("location","lat",loc.getLatitude(),"lng",loc.getLongitude(),"accuracy",loc.getAccuracy(),"time",System.currentTimeMillis()-age,"precise",has(ACCESS_FINE_LOCATION));
+        Float speed=loc.hasSpeed()&&Float.isFinite(loc.getSpeed())&&
+            (!loc.hasSpeedAccuracy()||loc.getSpeedAccuracyMetersPerSecond()<=.65f)?loc.getSpeed():null;
+        send("location","speed",speed,"lat",loc.getLatitude(),"lng",loc.getLongitude(),"accuracy",loc.getAccuracy(),"time",System.currentTimeMillis()-age,"precise",has(ACCESS_FINE_LOCATION));
     }
     @Override public void onProviderDisabled(String p){if(locating&&active&&subscribed){fix=null;unsubscribe();resolveRequests();}}
     @Override public void onProviderEnabled(String p){if(locating&&active&&subscribed){fix=null;unsubscribe();resolveRequests();}}

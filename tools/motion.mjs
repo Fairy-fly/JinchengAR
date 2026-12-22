@@ -142,3 +142,43 @@ run(500)
 assert.equal(data.walkCycles,stopped)
 spring.destroy()
 console.log('Spring checked back, kept her feet planted, resumed and yielded to a turn')
+
+const adaptive=createSpirit({append(){}},0)
+adaptive.setTravelMode('walk')
+adaptive.setPace(.45)
+adaptive.play('lead');run(90)
+function cyclesOver(frames){
+ const before=+data.walkCycles
+ run(frames)
+ return +data.walkCycles-before
+}
+assert(Math.abs(cyclesOver(60)-.45*.95)<.01)
+adaptive.setPace(1.55)
+adaptive.play('lead')
+const accelerating=cyclesOver(12)/.2
+assert(accelerating>.45&&accelerating<1.2)
+run(55)
+adaptive.setPace(NaN)
+assert(Math.abs(cyclesOver(60)-1.55*.95)<.01)
+adaptive.setPace(0)
+adaptive.play('check')
+const finish=cyclesOver(60)
+assert(finish>=0&&finish<.5)
+assert.equal(data.action,'lookBack')
+for(let i=0;i<4;i++){
+ adaptive.setPace(0)
+ adaptive.play('lead')
+ assert.equal(cyclesOver(48),0)
+}
+adaptive.setPace(1.4)
+adaptive.play('lead')
+run(65)
+assert(cyclesOver(60)>1.24)
+adaptive.setPace(0)
+run(22)
+adaptive.setPace(.8)
+adaptive.play('lead')
+run(70)
+assert(Math.abs(cyclesOver(60)-.8*.95)<.02)
+adaptive.destroy()
+console.log('Adaptive gait passed speed ramp, support stop, stationary heartbeat and interrupted wait')

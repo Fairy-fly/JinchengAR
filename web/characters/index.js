@@ -17,6 +17,13 @@ function journey(id,frame,canvas,mode){
  // The shared stand, pivot and glance poses all have planted feet.
  // A reversible takeoff connects them to the rear flight cycle.
  let ground=1
+ let requested=1,adaptive=false
+ function setPace(value){
+  if(!Number.isFinite(value)||value<0)return
+  adaptive=true
+  requested=value===0?0:Math.min(1.55,Math.max(.45,value))
+  if(!requested&&moving())request('check')
+ }
  // Keep the street odometer tied to poses that actually reached the canvas.
  let cycles=0,unshown=0,stepPhase=0,straight=0,curious=false,encounters=0
  function footsteps(){
@@ -48,6 +55,8 @@ function journey(id,frame,canvas,mode){
  report()
  function switchTo(next,t=0){state=next;phase=t;canvas.dataset.action=name()}
  function request(command){
+  // A route heartbeat cannot cancel a wait while the user is stationary.
+  if(!requested&&(command==='lead'||command==='brisk'))return
   bank=command==='bankLeft'?-1:command==='bankRight'?1:0
   if(command!=='lead'){
    straight=0
@@ -120,7 +129,7 @@ function journey(id,frame,canvas,mode){
    canvas.dataset.action=name()
    n=id?13:70+Math.round(8*ground)
    if(ground===target()){
-    if(moving()){switchTo('stride');speed=.82}
+    if(moving()){switchTo('stride');speed=adaptive?Math.min(.7,requested):.82}
     else{switchTo('hold');glanceIn=intent==='check'?0:1.25}
    }
   }else if(state==='stride'){
@@ -132,7 +141,9 @@ function journey(id,frame,canvas,mode){
     straight+=dt
     if(straight>=[7.3,14.8,11.6][encounters%3]&&clock>1.9)curious=true
    }else straight=0
-   speed+=((intent==='brisk'?1.36:intent==='lead'?1:.78)-speed)*(1-Math.exp(-dt*6))
+   const goal=moving()&&!curious?(intent==='brisk'?Math.max(1.36,requested):requested):.45
+   const response=adaptive?(goal<speed?5.8:4.3):6
+   speed+=(goal-speed)*(-Math.expm1(-dt*response))
    const before=phase
    const base=ground&&!id?54:14
    phase+=dt*(ground?15.2:11.4)*pace*speed
@@ -143,7 +154,10 @@ function journey(id,frame,canvas,mode){
    if(!moving()||ground!==target()||curious){
     const neutral=(ground?Math.ceil(before/8):Math.round(before/8))*8
     const delta=neutral-before
-    phase=before+Math.sign(delta)*Math.min(Math.abs(delta),dt*23)
+    // Settle through the next support pose without speeding up the last step.
+    // Keep a lower bound so a very slow walk can still yield to a turn.
+    const finish=ground&&adaptive?Math.max(9,15.2*speed*pace):23
+    phase=before+Math.sign(delta)*Math.min(Math.abs(delta),dt*finish)
     if(ground){unshown=phase-before;stepPhase=phase%16}
     n=base+Math.round(phase)%16
     if(Math.abs(phase-neutral)<.001){
@@ -157,7 +171,7 @@ function journey(id,frame,canvas,mode){
    }
   }else if(state==='hold'){
    if(intent==='face')switchTo('back',12)
-   else if(moving()){switchTo(ground===target()?'stride':'altitude');speed=.79}
+   else if(moving()){switchTo(ground===target()?'stride':'altitude');speed=adaptive?Math.min(.62,requested):.79}
    else if(intent==='check'||glanceIn<=0){switchTo('peek');waiting=0}
    else{phase=(phase+dt*(6+.7*Math.sin(beat*.44))*pace)%12;glanceIn-=dt;n=42+Math.floor(phase)}
   }else{
@@ -197,7 +211,7 @@ function journey(id,frame,canvas,mode){
    angle
   }
  }
- return {request,tick,pose,setMode,active:()=>state!=='front',clear(){ground=1;report();bank=roll=shift=air=beat=bankTime=pending=stalled=stepPhase=unshown=0;intent='face';switchTo('front');releaseGlance()}}
+ return {request,tick,pose,setMode,setPace,active:()=>state!=='front',clear(){ground=1;report();bank=roll=shift=air=beat=bankTime=pending=stalled=stepPhase=unshown=0;intent='face';switchTo('front');releaseGlance()}}
 }
 
 
@@ -413,7 +427,7 @@ export function createSpirit(container,index=0){
  for(const e of ['pointerup','pointercancel','pointerleave'])canvas.addEventListener(e,cancelPress)
  low.addEventListener('change',resume)
  setCharacter(index)
- return {setCharacter,setTravelMode,setStill,look,play,signal(name,then){
+ return {setCharacter,setTravelMode,setPace:value=>travel.setPace(value),setStill,look,play,signal(name,then){
   if(reduced())return
   afterGesture='';play(name);afterGesture=then
  },destroy(){

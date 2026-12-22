@@ -11,7 +11,8 @@ final class GuideMotion {
     private double eyeX,eyeZ,pace,look,azimuth,velocity,travel,roll;
     float centerX,centerZ;
     private boolean gliding,walking,spring;
-    private double stride;
+    private double stride,spacing,footSpeed;
+    boolean waiting(){return sample!=0&&!gliding&&blink>=580;}
     private long footprintTime;
     private double anchorDx,anchorDz;
     float footX,footZ;
@@ -26,14 +27,19 @@ final class GuideMotion {
             double length=Math.hypot(dx-anchorDx,dz-anchorDz);
             long dt=t-footprintTime;
             if(dt<0||dt>300||length>1.25)return false;
-            if(gliding && look==0 && length>.012){
-                double distance=Math.min(.0022*dt,(length-.012)*(1-Math.exp(-dt/86.0)));
+            // Shrinking the desired gap on slowdown must not pull the guide
+            // backwards. Let the user close the gap by walking towards her.
+            double forward=(dx-anchorDx)*Math.sin(course())-(dz-anchorDz)*Math.cos(course());
+            if(gliding && look==0 && length>.012 && forward>=-.01){
+                double speed=Math.min(2.2,pace+Math.min(.72,2.7*length));
+                footSpeed+=(speed-footSpeed)*(1-Math.exp(-dt/135.0));
+                double distance=Math.min(.001*footSpeed*dt,(length-.012)*(1-Math.exp(-dt/86.0)));
                 anchorDx+=(dx-anchorDx)*distance/length;
                 anchorDz+=(dz-anchorDz)*distance/length;
                 // At a slow pace match the little model's 34 cm cycle. At normal
                 // human speed limit cadence so it does not turn into a sprint.
                 if(!reduced)stride=(stride+16*Math.min(distance/.34,.00185*dt))%16;
-            }
+            }else footSpeed=0;
         }
         footprintTime=t;
         footX=(float)(ax+anchorDx);footZ=(float)(az+anchorDz);
@@ -90,26 +96,35 @@ final class GuideMotion {
         if(sample==0||t<=sample||t-sample>300){
             velocitySample=sample=t;eyeX=x;eyeZ=z;pace=look=velocity=roll=0;
             stride=travel=blink=0;gliding=false;azimuth=heading;
+            spacing=2.25;footSpeed=0;
             centerX=(float)x;centerZ=(float)z;
         }
         long dt=t-sample;
         // Net movement across several frames rejects hand tremor.
-        if(t-velocitySample>=155){
-            double speed=1000*Math.hypot(x-eyeX,z-eyeZ)/(t-velocitySample);
-            velocity=speed<.18?0:Math.min(2.2,speed);
+        if(t-velocitySample>=195){
+            double scale=1000.0/(t-velocitySample);
+            double vx=(x-eyeX)*scale,vz=(z-eyeZ)*scale;
+            double speed=Math.hypot(vx,vz);
+            double forward=vx*Math.sin(course())-vz*Math.cos(course());
+            velocity=speed<.14||forward<-.12?0:Math.min(2.2,speed);
             velocitySample=t;eyeX=x;eyeZ=z;
         }
         double oldPace=pace;
-        pace+=(velocity-pace)*(1-Math.exp(-dt/(velocity>pace?290.0:365.0)));
+        pace+=(velocity-pace)*(1-Math.exp(-dt/(velocity>pace?245.0:225.0)));
         // Filter the ground reference in world coordinates, never the camera projection.
         double follow=1-Math.exp(-dt/108.0);
         centerX+=(x-centerX)*follow;centerZ+=(z-centerZ)*follow;
         double turn=Direction.delta(heading,azimuth);
         azimuth=Direction.wrap(azimuth+turn*(1-Math.exp(-dt/240.0)));
-        gliding=pace>(gliding?.22:.42);
+        gliding=pace>(gliding?.145:.235);
         sample=t;
         if(gliding)blink=0;else blink+=dt;
-        look=Math.min(1,Math.max(0,look+dt/(blink>600?920.0:-590.0)));
+        // Let the heel settle before turning. Brief pauses do not cause
+        // repeated checks; on a long wait relax and glance again.
+        long restPhase=blink%7650;
+        boolean checking=restPhase>=580&&restPhase<3850;
+        double duration=checking?840:gliding?-(470-Math.min(165,pace*140)):-830;
+        look=Math.min(1,Math.max(0,look+dt/duration));
         if(look==0)travel+=dt*(.76+.24*pace);
         double phase=t*.0028;
         double lean=Math.max(-8,Math.min(8,turn*.54))+.85*Math.sin(phase*.66);
@@ -118,12 +133,15 @@ final class GuideMotion {
         double push=dt>0?Math.max(-1,Math.min(1,240*(pace-oldPace)/dt)):0;
         drift=reduced?0:(float)(.047*Math.sin(phase*.66));
         lift=reduced?.08f:(float)(.085+.034*Math.sin(phase)+.024*pace+.012*push);
-        lead=reduced?2.5f:(float)(2.25+.36*pace);
+        if(gliding&&look==0){
+            double goal=2.25+Math.min(.46,.31*pace);
+            double delta=(goal-spacing)*(1-Math.exp(-dt/730.0));
+            spacing+=Math.max(-.00035*velocity*dt,Math.min(.00032*dt,delta));
+        }
+        lead=reduced?(walking?2.25f:2.5f):(float)spacing;
         if(walking){
-            // Feet stay on the tracking plane. Avoid translating the model
-            // when a user stops or starts by holding a constant lead distance.
-            lift=drift=0;lead=2.25f;
-            bank=gliding&&!reduced?(float)(.24*roll):0;
+            lift=drift=0;
+            bank=gliding&&!reduced?(float)(.24*roll*(1-look)):0;
             if(reduced)return planted();
             if(look>0)return 30+(int)Math.round(11*look*look*(3-2*look));
             if(gliding){
@@ -136,6 +154,7 @@ final class GuideMotion {
                 if(stride<rest)return stepClip(stride);
                 stride=0;
             }
+            if(blink>4800&&spring)return 42+(int)((blink-4800)/170%12);
             return planted();
         }
         if(reduced)return 42;
