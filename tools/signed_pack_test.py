@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   def tap(k):p.locator(f'[data-go="{k}"]:visible').last.click()
   def open_bank():
    p.locator('nav button',has_text='图书馆').last.click()
-   tap('plan');tap('verified');tap('packages')
+   tap('plan');tap('manualStart');tap('verified');tap('packages')
   def upload(name):p.locator('#importPack').set_input_files(d/name)
   def apply():
    p.locator('#trusted').check()

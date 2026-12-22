@@ -156,6 +156,7 @@ public final class MainActivity extends Activity implements LocationListener {
                 catch(android.content.ActivityNotFoundException e){pendingJson=null;error("save","系统文件选择器不可用");}
             });
         }
+        @JavascriptInterface public boolean locationGranted(){return has(ACCESS_FINE_LOCATION);}
         @JavascriptInterface public void startLocation(){runOnUiThread(()->{locating=true;resolveRequests();});}
         @JavascriptInterface public void stopLocation(){runOnUiThread(()->{locating=false;fix=null;guide=null;unsubscribe();});}
         @JavascriptInterface public void settings(){runOnUiThread(()->{

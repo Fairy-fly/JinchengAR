@@ -13,7 +13,12 @@ for(const start of goals)for(const [i,id] of targets.entries()){
  assert.ok(back?.length&&distance(back.at(-1),start)<.05)
  assert.ok(back.every((p,j)=>!j||distance(back[j-1],p)<=22.01))
 }
-assert.equal(new Set(goals.map(g=>JSON.stringify(g))).size,21)
+assert.equal(new Set(goals.map(g=>JSON.stringify(g))).size,28)
+assert.equal(targets.length,43)
+const west=[73,97,78,79,82,83,87].map(id=>outdoor(base,id).at(-1))
+assert.ok(west.every((p,i)=>!i||west[i-1].lat>p.lat))
+assert.ok(outdoor(base,88).at(-1).lng<west.at(-1).lng)
+for(const id of [74,75,76,77,80,81,84,85,86])assert.equal(outdoor(base,id),null)
 assert.equal(outdoor(base,2),null)
 for(const id of [0,1,29,30,31,96,97])assert.ok(outdoor(base,id)?.length)
 for(const id of [34,35,36,37,38])assert.deepEqual(outdoor(base,id),outdoor(base,id<37?96:97))
@@ -28,6 +33,8 @@ for(const delta of [1,2,3,4]){
 for(const goal of [null,{}, {lat:0,lng:0},{...base,lng:NaN}])assert.equal(outdoorToPoint(base,goal),null)
 for(const p of [null,{},{lat:0,lng:0},{...base,accuracy:21},{...base,lng:NaN},
  {lat:30.7301,lng:103.94565}, // Inside library, too far from a mapped path
+ {lat:30.7268787,lng:103.9443985}, // Inside West 18, 19 m from the road
+ {lat:30.72742,lng:103.9442349}, // Inside West 17, 19 m from the road
  {lat:30.73137,lng:103.94624} // Isolated bridge on 桃李湖
 ]){
  assert.equal(outdoor(p,17),null)

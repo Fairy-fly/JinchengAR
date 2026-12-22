@@ -12,7 +12,7 @@ with sync_playwright() as pw:
    p.locator('#query').fill('X305')
    assert p.evaluate("Array.from(document.querySelectorAll('#categories button')).every(el=>el.clientWidth>=el.scrollWidth&&el.clientWidth>=48)")
    tap('result')
-   tap('plan')
+   tap('plan');tap('manualStart')
    p.wait_for_timeout(750)
    p.screenshot(path=dest/f'fit-{engine.name}-{w}.png')
    assert p.locator('.pin.chosen').count(),(engine.name,w)

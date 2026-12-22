@@ -26,4 +26,34 @@ spring.py 用 models/春知意_4.6.blend 生成 458 帧，追加 -- sample 只�
 
 ## 范围
 
-移动端使用正交透明序列和 Canvas 合成。仅春知意有完整骨骼与专用动作过渡。其余五位是短形态键片段，可见角度固定。没有背向步态、实时三维遮挡、布料模拟或实机帧率认证。
+移动端使用正交透明序列和 Canvas 合成。春知意有独立骨骼与专用动作过渡。其余五位的背向步态由三维网格形变生成。六位均有背向步行循环，视角固定。衣裙和发梢由动作曲线驱动。实景下的脚底稳定性还受设备追踪影响。
+
+## 步行动作复核
+
+在本目录执行以下命令。前两步输出独立目录，先检查 16 行 CONTACT 的较小值是否接近零，再将 54–69 帧复制到 web/characters/rear/0。CONTACT 的单位为模型单位的千分之一。第三步直接替换其余五位的步行帧。原始模型保留。
+
+    blender -b --factory-startup -t 4 --python-exit-code 1 -P portrait.py -- render save skip_render
+    blender -b --factory-startup -t 4 --python-exit-code 1 -P migrate47.py -- walk --output render/step23 --replace
+    blender -b --factory-startup -t 4 --python-exit-code 1 -P rear.py -- 1 2 3 4 5 walk replace
+    python rear_review.py
+    python check47.py
+    python studio.py
+    python studio_test.py
+
+打开 output/FlowerStudio.html，可离线切换花灵、步速、飞行、停步和左右手势。最后一步使用 Chrome 和 FFmpeg 录制 output/FlowerStudio.mp4。
+
+### 花灵近影
+
+在 tools/characters 目录下用 Blender 4.5 执行以下脚本。使用已有的本地角色源文件，顺序运行以限制显存占用。
+
+```powershell
+blender -b --factory-startup --python-exit-code 1 -P migrate47.py -- front --close --output render/close --span 1 60
+foreach ($i in 1..5) { blender -b --factory-startup --python-exit-code 1 -P perform.py -- close $i }
+python install_close.py
+python check47.py
+python atelier.py
+```
+
+近景包替换春知意正面待机 60 帧和其他五位各 56 帧，输出 576 × 768。春知意其余动作、所有背面序列继续使用各自的原始分辨率。眼睑细节在春知意的骨骼中制作，其他角色由前端按眼位局部绘制。花灵近影复用导航的动画播放器，预览中的切换只作用于当前窗口。
+
+在项目根目录运行 python tools/pwa.py 刷新离线清单。使用 python tools/standalone.py 生成整包，再将本次测试用副本保存为 output/JinchengAR-close.html。运行 python tools/characters/atelier_test.py --record 可录制六人交互并检查整包入口，依赖 Chrome、Playwright 和 FFmpeg。

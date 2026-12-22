@@ -16,7 +16,7 @@ with sync_playwright() as pw:
    tap('close')
    p.reload()
    p.locator('nav button',has_text='图书馆').last.click()
-   tap('plan')
+   tap('plan');tap('manualStart')
    tap('walk')
    tap('replay')
    assert p.evaluate("lines.length===1&&lines[0]===document.querySelector('.cue h2').textContent")

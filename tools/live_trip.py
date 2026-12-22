@@ -46,7 +46,7 @@ with sync_playwright() as pw:
   def shot(name):
    p.screenshot(path=dest/f'live-{engine.name}-{name}.png')
   p.locator('nav button',has_text='图书馆').first.click()
-  tap('plan');p.locator('[data-travel=walk]:visible').first.click();tap('osm')
+  tap('plan');tap('manualStart');p.locator('[data-travel=walk]:visible').first.click();tap('osm')
   tap('reached');seen('还不能确认');tap('close')
   js('fix({precise:false})');seen('等待室外定位')
   js('fix()');tap('ar')

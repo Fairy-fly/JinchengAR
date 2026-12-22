@@ -359,6 +359,16 @@ public class DirectionTest {
         // Camera and anchor are corrected together. Keep the walking origin
         // continuous across new anchors, including after a map correction.
         GroundTrace trace=new GroundTrace();
+        check(trace.supportedLead(100,2.5f,d->false)==0);
+        float edge=trace.supportedLead(133,2.5f,d->d<=2.033f);
+        check(edge>1.99f&&edge<=2.00f);
+        float expanded=trace.supportedLead(166,2.5f,d->true);
+        check(expanded>edge&&expanded-edge<.019f);
+        check(trace.supportedLead(199,2.5f,d->d<1.8f)==0);
+        trace.reset();
+        check(trace.supportedLead(232,2.5f,d->true)==2.5f);
+        check(trace.supportedLead(265,Float.NaN,d->true)==0);
+        trace.reset();
         float shift=0,origin=0;
         for(int i=0;i<600;i++){
             if(i==240)shift=.42f;

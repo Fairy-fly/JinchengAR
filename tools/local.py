@@ -20,7 +20,7 @@ with sync_playwright() as pw:
  def tap(k):p.locator(f'[data-go="{k}"]:visible').first.click()
  shot('home')
  tap('search');p.locator('#query').fill('X305');tap('result');shot('x')
- tap('back');p.locator('nav button',has_text='图书馆').first.click();tap('plan');shot('plan')
+ tap('back');p.locator('nav button',has_text='图书馆').first.click();tap('plan');tap('manualStart');shot('plan')
  tap('walk');tap('next');shot('walk')
  tap('next');tap('next');tap('next');shot('arrive')
  assert not errors,errors

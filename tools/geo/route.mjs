@@ -22,6 +22,19 @@ function snap(point){
  })
  return found
 }
+// Matching a nearby parallel road through a building or across a lake
+// would silently put the walker on the wrong side. Do not invent a connector.
+function obstructed(a,b){
+ const side=([y,x],[v,u],[lat,lng])=>(v-y)*(lng-x)-(u-x)*(lat-y)
+ function crosses(ring){
+  for(let j=0,k=ring.length-1;j<ring.length;k=j++){
+   const c=ring[k],d=ring[j]
+   if(side(a,b,c)*side(a,b,d)<0&&side(c,d,a)*side(c,d,b)<0)return true
+  }
+  return false
+ }
+ return crosses(boundary)||shapes.some(([kind,,ring])=>kind!=='field'&&crosses(ring))
+}
 // Split the two affected edges at their projections. Never join crossing roads.
 function path(start,end){
  const vertices=[],edges=[],index=new Map()
@@ -72,6 +85,7 @@ function routeTo(pos,goal,tolerance){
  if(!inside(p)||!inside(goal))return null
  const start=snap(p),end=snap(goal)
  if(start.d>20||end.d>tolerance)return null
+ if(start.d>.1&&obstructed(p,start.p))return null
  const route=path(start,end)
  if(!route)return null
  const output=[]

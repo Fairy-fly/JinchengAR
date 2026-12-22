@@ -6,7 +6,40 @@ final class GroundTrace {
     private long previous;
     private float offsetX,offsetZ,lastX,lastY,lastZ,lastFloor;
     float originX,originZ,x,z,floor;
+    private float lastLead;
+    private long leadTime;
+    interface Support { boolean contains(float distance); }
+    // Stay a few centimetres inside a detected edge. Subdivide only when
+    // clipped, so refining the polygon no longer moves the guide in 10 cm jumps.
+    float supportedLead(long now,float desired,Support patch){
+        if(!Float.isFinite(desired)||desired<=1.65f||desired>4)return 0;
+        float lead=desired;
+        if(!patch.contains(lead)){
+            float outside;
+            do{
+                outside=lead;
+                if(lead<=1.66f)return 0;
+                lead=Math.max(1.66f,lead-.10f);
+            }while(!patch.contains(lead));
+            for(int i=0;i<4;i++){
+                float mid=(lead+outside)*.5f;
+                if(patch.contains(mid))lead=mid;
+                else outside=mid;
+            }
+            lead=Math.max(1.66f,lead-.035f);
+        }
+        if(lastLead>0){
+            long dt=now-leadTime;
+            if(dt<0||dt>300||lastLead-lead>.12f+.002f*dt)return 0;
+            // Expansion is gradual. Never smooth a retreat outside the polygon.
+            lead=Math.min(lead,lastLead+.00055f*dt);
+        }
+        if(lead!=desired&&!patch.contains(lead))return 0;
+        lastLead=lead;leadTime=now;
+        return lead;
+    }
     void reset(){
+        lastLead=0;
         previous=0;
         offsetX=offsetZ=0;
     }

@@ -41,7 +41,7 @@ def record(browser,url,tmp):
   wait(1050);shot('home')
   wait(450);tap('overview',1260);tap('overview',900)
   search('X305');tap('back',510)
-  search('图书馆');tap('plan',1120);shot('route')
+  search('图书馆');tap('plan');tap('manualStart',1120);shot('route')
   wait(810);tap('walk',1900)
   tap('next',1750)
   t.locator('#sprite canvas').tap();wait(1510)

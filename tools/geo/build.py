@@ -64,12 +64,31 @@ for i,k,sport in [(29,770814099,'running'),(30,770814090,'basketball'),(31,61246
 for i,k in [(96,770814071),(97,770814073)]:
  assert ways[k]['tags']['amenity']=='restaurant'
  ids[i]=k
+# Both campus reference maps show the dormitory row beside Guangyan Avenue.
+# The canteen interrupts the row after building 1. 16 faces 15 at its end.
+# These are inferred building identities, not OSM names or surveyed entrances.
+west={73:770814077,78:770814082,79:770814083,82:770814084,83:770814087,87:770814088,88:770814089}
+row=[areas[k].centroid for k in [west[73],ids[97],west[78],west[79],west[82],west[83],west[87]]]
+assert all(a.y>b.y+25 for a,b in zip(row,row[1:]))
+assert max(p.x for p in row)-min(p.x for p in row)<15
+last=areas[west[88]].centroid
+assert abs(last.y-row[-1].y)<5 and 70<row[-1].x-last.x<90
+for i,k in west.items():
+ assert ways[k]['tags']['building']=='dormitory'
+ assert ways[k]['tags'].get('name',f'西园{i-72}栋') in (f'西园{i-72}栋',f'西{i-72}栋')
+ ids[i]=k
 for i,k in ids.items():
  a=landmarks[k]
  l=min((l for l in lines if l.length>0 and l.coords[0] in main),key=lambda l:l.distance(a)+.2*l.distance(a.centroid))
  pt=nearest_points(l,a.centroid)[0]
  if pt.distance(a)>45:pt=nearest_points(l,a)[0]
  assert pt.distance(a)<45
+ if i in west:
+  assert pt.distance(a)<25
+  if i!=88:
+   assert pt.x>a.bounds[2] and abs(pt.y-a.centroid.y)<2
+  else:
+   assert pt.y<a.bounds[1]
  sightline=LineString(nearest_points(pt,a))
  assert not any(sightline.crosses(wall) for wall in barriers),i
  assert campus.covers(sightline) and not any(sightline.intersection(b).length>.01 for m,b in areas.items() if m!=k),i
@@ -81,6 +100,7 @@ out.write_text('// Geographic data © OpenStreetMap contributors, ODbL 1.0. See 
 # Additional reference footprints used only for the visual map.
 labels={770814724:'忠孝大楼',770814728:'仁爱大楼',770814729:'信义大楼',849768658:'四维大楼',770814067:'和平大楼',770814066:'图书馆',770814070:'锦城农场',770814723:'校医院',770814068:'体育馆',770814722:'爱心湖',770814721:'苹果湖',849768169:'桃李湖',1490150448:'西园17栋',1490150447:'西园18栋'}
 shapes=[]
+labels.update({k:f'西园{i-72}栋（推测）' for i,k in west.items()})
 for k,a in areas.items():
  if not campus.covers(a.centroid):continue
  kind='water' if k in (770814721,770814722,849768169) else 'field' if k==770814070 else 'building'

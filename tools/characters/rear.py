@@ -6,7 +6,7 @@ kept unless "replace" is supplied. "sample" limits output to seven poses.
 14..29  rear step loop (stylised, no world-space foot locking)
 30..41  look over the shoulder, hold 41, reverse to return to facing away
 42..53  waiting loop, shared anchor 13 == 14 == 42
-54..69  use -- 1 2 3 4 5 walk for the grounded loop, 54 == 62 == 14
+54..69  use -- 1 2 3 4 5 walk for the grounded loop, with alternating support
 The deformation runs in three dimensions on the evaluated Blender mesh.
 """
 import bpy as b,sys,math,numpy as np
@@ -84,24 +84,22 @@ def render(i):
   if i>=4:sleeve*=.35
   half=np.tanh(195*x)
  def walking(n):
-  if n in (54,62):
-   pose(14)
-   return
-  t=(n-54)%8/8
-  swing=1 if n<62 else -1
-  sweep=math.sin(math.pi*t)
-  push=math.sin(2*math.pi*t)
-  active=.5*(1+swing*half)
-  # Roll off the toe, flex the shin, then bring the heel through.
-  lift=.042*sweep*sweep
-  pitch=.43*sweep*sweep+.14*push
-  X=x-swing*.011*sweep*(1-limb)+.007*swing*active*foot*sweep
-  X+=swing*(.011*skirt-.004*hair)*push
-  Y=y+active*(.050*push*limb-.031*knee*sweep)
-  Y+=.027*swing*side*push*sleeve+.008*swing*side*sweep*skirt
-  Z=z+.007*sweep*sweep*(1-limb)+active*foot*(lift+np.clip(y,-.046,.046)*pitch)
-  # Counter-rotation at the shoulders, with a steadier head.
-  theta=math.pi+swing*.057*push*(torso-.78*head)
+  # Stance travels at nearly constant speed. Swing has an early knee
+  # release and a late heel strike. Blend across the joined garment.
+  p=(n-54)*math.pi/8
+  shift=.009*math.cos(p-.10)
+  X=x+shift*(1-limb)+.004*math.sin(p-.65)*skirt-.003*math.sin(p-.92)*hair
+  Y=y-.028*math.sin(p-.17)*side*sleeve+.005*math.sin(p-.5)*side*skirt
+  Z=z-.006*math.sin(p-.18)**2*(1-limb)
+  for sign in (1,-1):
+   frame=(n-54+(8 if sign<0 else 0)+8)%16-8
+   travel=(0,.013,.026,.039,.049,.046,.033,.017,0)[abs(frame)]*(1 if frame>0 else -1)
+   lift=(.019,.012,.007,.004,.002,0,0,0,0,0,0,.001,.006,.014,.022,.024)[frame+8]
+   pitch=(.10,.01,-.05,-.06,-.04,0,0,0,0,0,0,.02,.10,.23,.28,.21)[frame+8]
+   w=.5*(1+sign*half)
+   Y+=w*(travel*limb-.78*lift*knee)
+   Z+=w*foot*(lift+np.clip(y,-.044,.044)*pitch)
+  theta=math.pi+.041*math.sin(p-.24)*(torso-.78*head)
   co=np.stack([X*np.cos(theta)-Y*np.sin(theta),Y*np.cos(theta)+X*np.sin(theta),Z],axis=1)
   me.vertices.foreach_set('co',(co*scale+np.array(center)).astype(np.float32).ravel());me.update()
  def pose(n):

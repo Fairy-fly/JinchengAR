@@ -12,6 +12,9 @@ function part(start,end){
 }
 function harness(){
  const app={
+  warming:false,watchEpoch:0,usingOSM:false,returnTrip:false,clearTimeout(){},firstFixTimer:null,
+  CustomEvent:class {constructor(type,{detail}){this.type=type;this.detail=detail}},
+  dispatchEvent(event){app.lastEvent=event},
   navigator:{},native:{startLocation(){},stopLocation(){}},route:{},dialog:{open:true},
   cfg:{tracks:{}},record:null,pos:null,watch:null,locating:true,live:false,inspected:null,resumeGPS:true,
   request:0,cam:false,stream:null,headingTime:0,addEventListener(){},removeEventListener(){},
@@ -33,6 +36,8 @@ test('Denied start clears an empty recording and updates the open controls',()=>
  const a=harness()
  a.record={name:'Route',pts:[]}
  a.onJincheng(failure)
+ assert.equal(a.lastEvent.type,'campusfix')
+ assert.equal(a.lastEvent.detail,failure)
  assert.equal(a.record,null)
  assert.equal(a.locating,false)
  assert.equal(a.resumeGPS,false)

@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
   p.goto(url)
   def tap(k):p.locator(f'[data-go="{k}"]:visible').last.click()
   p.locator('nav button',has_text='图书馆').last.click()
-  tap('plan');tap('verified')
+  tap('plan');tap('manualStart');tap('verified')
   assert p.locator('dialog [data-go=approved]').count()==0
   tap('packages')
   def invalid(candidate,expected):

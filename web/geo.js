@@ -24,51 +24,70 @@ export function length(track){
 export function tracker(track){
  const segs=[]
  let total=0,last=null,lastFix=null,count=0,since=0,offFix=null
+ let retryAt=-Infinity,latest=-Infinity
  for(let i=1;i<track.length;i++){
   const a=track[i-1],b=track[i],{distance:d,bearing}=vector(a,b)
   if(d<.05)continue
   segs.push({a,b,d,bearing,at:total})
   total+=d
  }
- function project(p,s,i){
+ function project(p,s,i,continuous){
   const scale=111195*Math.cos(p.lat*Math.PI/180)
   const x=(s.b.lng-s.a.lng)*scale,y=(s.b.lat-s.a.lat)*111195
   const dx=(p.lng-s.a.lng)*scale,dy=(p.lat-s.a.lat)*111195
   const f=Math.max(0,Math.min(1,(dx*x+dy*y)/(x*x+y*y)))
   const cross=Math.hypot(dx-f*x,dy-f*y),at=s.at+f*s.d
-  const penalty=last?Math.max(0,Math.abs(at-last.at)-10)*.12:0
+  // History is only a tie breaker. An obsolete projection must not hide a
+  // much closer segment after walking through a GPS shadow.
+  const penalty=continuous?Math.min(4,Math.max(0,Math.abs(at-last.at)-10)*.12):0
   return {i,at,cross,score:cross+penalty}
  }
  function pause(reason){count=0;offFix=null;return {pause:reason}}
  function update(p){
   if(!valid(p)||!Number.isFinite(p.time))return pause('定位精度不足')
-  if(lastFix){
-   const dt=(p.time-lastFix.time)/1000
-   if(dt<=0)return pause('等待新的定位')
-   if(dt<15&&vector(lastFix,p).distance>Math.max(20,p.accuracy+lastFix.accuracy)+dt*3){
+  if(p.time<=latest)return {pause:'等待新的定位'}
+  latest=p.time
+  const dt=lastFix?(p.time-lastFix.time)/1000:Infinity
+  const continuous=dt<15
+  if(continuous&&vector(lastFix,p).distance>Math.max(20,p.accuracy+lastFix.accuracy)+dt*3){
     return pause('定位跳动，请停步核对')
-   }
   }
-  const options=segs.map((s,i)=>project(p,s,i)).sort((a,b)=>a.score-b.score)
+  const options=segs.map((s,i)=>project(p,s,i,continuous)).sort((a,b)=>a.score-b.score)
   const c=options[0]||{at:0,cross:vector(p,track[0]).distance}
-  if(c.cross>Math.max(15,p.accuracy*1.4)){
+  const limit=Math.max(15,p.accuracy*1.4)
+  if(c.cross>limit&&!options.some(o=>o.cross<=limit)){
    if(!offFix||p.time-offFix.time>12000||vector(offFix,p).distance>Math.max(16,p.accuracy)+3*(p.time-offFix.time)/1000){
     count=0;since=p.time
    }
-   if(!offFix||offFix.time<p.time)count++
+   count++
    offFix=p
-   return {pause:'偏离路线，核对附近地标',reroute:count>=3&&p.time-since>=5000}
+   // On successful replanning the caller creates a fresh tracker. Throttle
+   // failed retries while standing outside the connected pedestrian graph.
+   const reroute=count>=3&&p.time-since>=5000&&p.time>=retryAt
+   if(reroute)retryAt=p.time+8000
+   return {pause:'偏离路线，核对附近地标',reroute}
   }
   count=0;offFix=null
   if(options.some(o=>Math.abs(o.at-c.at)>Math.max(20,2*p.accuracy)&&o.cross<c.cross+Math.max(4,p.accuracy*.8))){
    return pause('路段难以区分，请核对地标')
   }
-  if(last&&lastFix&&Math.abs(c.at-last.at)>Math.max(22,p.accuracy+lastFix.accuracy)+3*(p.time-lastFix.time)/1000)
+  if(last&&Math.abs(c.at-last.at)>Math.max(22,p.accuracy+lastFix.accuracy)+3*dt)
    return pause('进度跳动，请核对位置')
-  if(last&&Math.abs(c.at-last.at)<Math.min(4,p.accuracy*.5))Object.assign(c,{at:last.at,i:last.i})
+  // Suppress jitter within a segment, but never pin the old heading through
+  // a corner or hold the user just outside the arrival radius.
+  const radius=Math.min(9,Math.max(5,p.accuracy))
+  if(continuous&&total-c.at>radius&&total-last.at>radius&&
+     Math.abs(c.at-last.at)<Math.min(4,p.accuracy*.5)){
+   if(c.i===last.i)c.at=last.at
+   else if(Math.abs(c.i-last.i)===1){
+    const corner=segs[Math.max(c.i,last.i)].at
+    if(Math.abs(c.at-corner)<1.5&&Math.abs(last.at-corner)<1.5)
+     Object.assign(c,{at:last.at,i:last.i})
+   }
+  }
   last=c;lastFix=p
   const remaining=total-c.at
-  if(remaining<=Math.min(9,Math.max(5,p.accuracy))&&c.cross<=10)
+  if(remaining<=radius&&c.cross<=10)
    return {remaining,arriving:true}
   if(!segs.length||c.cross>Math.max(7,p.accuracy*.8))return pause('请先确认所在路段')
   const segment=segs[c.i]

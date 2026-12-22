@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory() as tmp,ThreadingHTTPServer(('127.0.0.1',0),Ha
  p.locator('#query').fill('图书馆')
  p.wait_for_timeout(600)
  tap('result',delay=760)
- tap('plan',delay=1050)
+ tap('plan');tap('manualStart',delay=1050)
  tap('walk')
  state('walk')
  p.wait_for_function("Number(document.querySelector('#sprite canvas').dataset.frame)<=-14")

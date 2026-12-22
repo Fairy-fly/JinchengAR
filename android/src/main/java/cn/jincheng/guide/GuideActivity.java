@@ -35,8 +35,6 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
     private volatile boolean turnSoon;
     private int showingTurn,character;
     private static final String[] NAMES={"春知意","夏日花涧","秋叶漫舞","冬雪灵","时见","星眠"};
-    private float lastLead;
-    private long lastLeadTime;
     private long missingSince;
     private TextView routeTitle;
     private Plane ground;
@@ -456,7 +454,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
     }
     private void clearAnchor(){
         if(anchor!=null){anchor.detach();anchor=null;motion.reset();lightTime=0;ambient=1;}
-        animationStart=0;ground=null;lastLead=0;trace.reset();rebaseAfter=0;
+        animationStart=0;ground=null;trace.reset();rebaseAfter=0;
     }
     private void waitFor(String text){
         clearAnchor();
@@ -589,24 +587,17 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
                 motion.reset();waitFor("位置跳动，请停稳重新确认路面");return;
             }
             // Start on a smaller patch and ease outward as the plane expands.
-            while(lead>1.65f&&!ground.isPoseInPolygon(
-                    Pose.makeTranslation(ox+lead*sn,p.ty(),oz-lead*cs)))lead-=.10f;
-            if(lead<=1.65f){waitFor("请停稳，将镜头对准前方平坦路面");return;}
-            if(lastLead>0){
-                if(lastLead-lead>.12f+.002f*(t-lastLeadTime)){
-                    waitFor("请停稳，重新扫描前方地面");return;
-                }
-                lead=Math.min(lead,lastLead+.001f*(t-lastLeadTime));
-            }
-            lastLead=lead;lastLeadTime=t;
+            lead=trace.supportedLead(t,lead,distance->ground.isPoseInPolygon(
+                    Pose.makeTranslation(ox+distance*sn,trace.floor,oz-distance*cs)));
+            if(lead==0){waitFor("请停稳，将镜头对准前方平坦路面");return;}
             p=Pose.makeTranslation(ox+lead*sn,p.ty(),oz-lead*cs);
-            if(!ground.isPoseInPolygon(p)){waitFor("请停稳，将镜头对准前方平坦路面");return;}
         }
         float x=(float)Math.sin(target),z=-(float)Math.cos(target);
         cam.getProjectionMatrix(projection,0,.1f,20);
         cam.getViewMatrix(view,0);
         Matrix.multiplyMM(vp,0,projection,0,view,0);
-        float[] xy=new float[GuideLayer.LIGHTS+9];
+        float[] xy=new float[GuideLayer.CAUTION+1];
+        xy[GuideLayer.CAUTION]=motion.caution();
         for(int i=0;i<ARROW.length;i+=2){
             float right=ARROW[i],ahead=ARROW[i+1];
             if(!project(p.tx()+ahead*x-right*z,p.ty()+.02f,p.tz()+ahead*z+right*x)||

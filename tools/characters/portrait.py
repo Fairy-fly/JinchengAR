@@ -104,7 +104,7 @@ for o in s.objects:
  if o.type=='LIGHT' and o.name=='侧光':o.data.color=(.51,.85,.98)
 s.frame_set(1)
 if 'save' in args:b.ops.wm.save_as_mainfile(filepath=str(dest/'Spring-4.7.blend'),copy=True)
-render('portrait.webp')
+if 'skip_render' not in args:render('portrait.webp')
 if 'compare' in args:
  b.ops.wm.open_mainfile(filepath=str(Path(__file__).parent/'models/春知意_4.6.blend'))
  s=b.context.scene;s.frame_set(1)

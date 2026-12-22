@@ -12,7 +12,7 @@ with sync_playwright() as pw:
   def tap(k):p.locator(f'[data-go="{k}"]:visible').first.click()
   p.evaluate("navigator.serviceWorker.ready.then(()=>true)")
   p.locator('nav button',has_text='图书馆').first.click()
-  tap('plan');tap('walk');tap('lost');tap('avoid');tap('preview')
+  tap('plan');tap('manualStart');tap('walk');tap('lost');tap('avoid');tap('preview')
   p.wait_for_timeout(650)
   assert p.locator('#trace [stroke-dasharray]').count()
   p.screenshot(path=dest/(engine.name+'-closure.png'))
@@ -49,6 +49,6 @@ with sync_playwright() as pw:
   assert not p.evaluate('window.stats.ar')
   p.evaluate("onJincheng({type:'error',source:'location',message:'拒绝定位'})")
   assert not p.evaluate('window.stats.gps')
-  tap('walk')
+  tap('plan');tap('manualStart');tap('walk')
   assert not errors,errors
   b.close()

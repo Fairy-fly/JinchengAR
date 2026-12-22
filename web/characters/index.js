@@ -5,6 +5,14 @@ const spring={idle:[1,60],wave:[61,60],guide:[121,72],joy:[228,44],curious:[273,
 spring.reunion=[459,32]
 const others={idle:[1,16],guide:[17,16],wave:[33,13],joy:[33,13],curious:[1,16],petal:[17,16],fly:[46,11],land:[52,5]}
 const eyes=[null,[319,312,423,316],[340,327,436,327],[313,314,406,302],[342,344,450,336],[343,324,449,317]]
+// Lid centres, tilt and half-width measured on the neutral renders.
+// The first guide already has skinned eyelids in her baked idle loop.
+const lids=[null,
+ [[202,203,.29,18,11],[271,203,-.28,18,11],'#513835'],
+ [[216,210,.34,17,8],[275,210,-.32,17,8],'#663424'],
+ [[196,201,.29,18,8],[260,195,-.43,18,8],'#642e43'],
+ [[214,218,.37,18,8],[284,214,-.44,18,8],'#554648'],
+ [[216,209,.22,18,8],[284,205,-.37,18,8],'#392535']]
 const palette=['#ffacc4','#b0e3a5','#ff9843','#9cdbff','#ffce76','#cdbaff']
 const limit=x=>Math.max(-1,Math.min(1,x))
 const smooth=x=>{x=Math.max(0,limit(x));return x*x*(3-2*x)}
@@ -338,17 +346,20 @@ function journey(id,frame,canvas,mode){
 }
 
 
-export function createSpirit(container,index=0){
+export function createSpirit(container,index=0,{detailScale=1}={}){
  const canvas=document.createElement('canvas')
- canvas.width=480;canvas.height=640
+ const density=Number.isFinite(detailScale)?Math.max(1,Math.min(2,detailScale)):1
+ canvas.width=Math.round(480*density);canvas.height=Math.round(640*density)
  canvas.style.cssText='display:block;width:100%;height:100%;object-fit:contain;touch-action:manipulation;user-select:none;'
  canvas.setAttribute('aria-hidden','true')
  container.append(canvas)
  const g=canvas.getContext('2d'),cache=new Map(),low=matchMedia('(prefers-reduced-motion: reduce)')
+ g.scale(canvas.width/480,canvas.height/640)
  let i,clips,action='idle',mirrored=false,t=0,life=0,last=0,raf=0,visible=true,dead=false
  let tx=0,ty=0,gx=0,gy=0,hold=0,hover=false,auto=0,next='',lastDraw=''
  let travel,afterTurn='',afterGesture='',still=false,press,origin,long=false,release=null
  let travelMode='fly',withdraw=null
+ let blinkAt=0,blinkCount=0,dragged=false
  function setTravelMode(mode){
   if(mode!=='fly'&&mode!=='walk')return
   travelMode=mode
@@ -370,8 +381,9 @@ export function createSpirit(container,index=0){
  function setCharacter(id){
   // life restarts for the incoming guide, so its tap deadline must restart too.
   cancelPress();long=false;response=tapAfter=0;delete canvas.dataset.frame
-  withdraw=null
+  withdraw=null;tx=ty=0;dragged=false;blinkCount=0
   i=Number.isInteger(+id)&&+id>=0&&+id<6?+id:0
+  blinkAt=2.1+.27*i
   travel=journey(i,frame,canvas,travelMode);afterTurn=afterGesture='';hover=false;mirrored=false;clips=i?others:spring;cache.clear();lastDraw='';life=auto=gx=gy=hold=0;release=null;enter('idle')
   g.clearRect(0,0,480,640)
   frame(1);play('idle')
@@ -414,32 +426,73 @@ export function createSpirit(container,index=0){
   wake()
  }
  function look(x,y){
-  if(reduced())return
-  tx=limit(x);ty=limit(y);hold=life+1.35
+  if(reduced()||!Number.isFinite(x)||!Number.isFinite(y))return
+  const radius=Math.max(1,Math.hypot(x,y))
+  tx=x/radius;ty=y/radius;hold=life+1.35
  }
  function track(e){
-  if(origin&&Math.hypot(e.clientX-origin.clientX,e.clientY-origin.clientY)>12)cancelPress()
-  if(!visible||reduced())return
+  if(origin&&origin.pointerId===e.pointerId&&Math.hypot(e.clientX-origin.clientX,e.clientY-origin.clientY)>12){dragged=true;cancelPress()}
+  if(!visible||reduced()||travel.active()||e.isPrimary===false)return
   const r=canvas.getBoundingClientRect()
-  if(r.width)look((e.clientX-r.left-r.width*.5)/Math.max(55,r.width*.45),(e.clientY-r.top-r.height*.32)/Math.max(65,r.height*.32))
+  const scale=Math.min(r.width/480,r.height/640)
+  if(scale>0)look((e.clientX-r.left-r.width*.5)/Math.max(55,216*scale),
+   (e.clientY-r.top-r.height*.5+scale*115)/Math.max(65,205*scale))
  }
  function cancelPress(){clearTimeout(press);origin=null}
  function startPress(e){
   if(!e.isPrimary)return
-  cancelPress();long=false;origin=e;track(e)
-  press=setTimeout(()=>{long=true;if(!hover)play('curious')},490)
+  cancelPress();dragged=long=false;origin=e;track(e)
+  press=setTimeout(()=>{long=true;if(!hover&&!reduced()&&life>=tapAfter){
+   play(travel.active()?'check':'curious');tapAfter=life+1.6
+  }},490)
  }
  let response=0,tapAfter=0
  function tap(){
-  if(!hover&&!long&&life>=tapAfter){
+  if(!hover&&!long&&!dragged&&!reduced()&&life>=tapAfter){
    if(travel.active())play('check')
    else play(i?'touch':['joy','curious','wave'][response++%3])
    tapAfter=life+1.6
   }
-  long=false
+  dragged=long=false
  }
- function gaze(n,im){
-  if(n<0||action!=='idle'||(!i&&n>=26&&n<=33)||Math.abs(gx)+Math.abs(gy)<.03)return
+ function blink(n){
+  if(!i||n<0||action!=='idle'||reduced())return 0
+  const time=life-blinkAt
+  if(time<0)return 0
+  if(time>.205){
+   blinkAt=life+[3.4,5.1,4.4,3.85,5.7][(i+blinkCount++)%5]
+   return 0
+  }
+  return smooth(time/.073)*smooth((.205-time)/.118)
+ }
+ function lid(im,eye,breath,roll,amount){
+  const [x,y,angle,w,h]=eye
+  const ax=x-4.64*breath+(y-262)*roll,ay=y+2.65*breath+(240-x)*roll
+  const tilt=angle-roll
+  g.save();g.translate(ax,ay);g.rotate(tilt)
+  // Keep the outer corners still. Sample the model's own skin immediately
+  // above the lashes and close the upper eyelid faster than it opens.
+  const height=h*(-1.15+1.64*amount)
+  function edge(){
+   g.moveTo(-w,0);g.quadraticCurveTo(0,2*height,w,0)
+  }
+  g.globalAlpha=smooth(amount*3)
+  g.save();g.beginPath();edge()
+  g.bezierCurveTo(w,-1.78*h,-w,-1.78*h,-w,0);g.clip()
+  g.translate(0,-1.34*h);g.scale(1,5);g.translate(0,1.66*h)
+  g.rotate(-tilt);g.drawImage(im,-ax,-ay,480,640);g.restore()
+  if(amount>.55){
+   g.save();g.globalAlpha=smooth((amount-.55)/.4);g.beginPath();edge()
+   g.bezierCurveTo(w*.85,1.19*h,-w*.85,1.19*h,-w,0);g.clip()
+   g.translate(0,.9*h);g.scale(1,4);g.translate(0,-1.23*h)
+   g.rotate(-tilt);g.drawImage(im,-ax,-ay,480,640);g.restore()
+  }
+  g.beginPath();edge();g.quadraticCurveTo(0,2*height-4.2,-w,0)
+  g.fillStyle=lids[i][2];g.fill()
+  g.restore()
+ }
+ function gaze(n,im,amount){
+  if(n<0||action!=='idle'||(!i&&n>=26&&n<=33)||(!amount&&Math.abs(gx)+Math.abs(gy)<.03))return
   const breath=i?smooth(n<=8?(n-1)/7:(16-n)/8):.5-.5*Math.cos((n-1)*pi/30)
   const roll=[0,1,-1,.7,.65,-.9][i]*.078*breath
   for(const j of [0,2]){
@@ -447,9 +500,11 @@ export function createSpirit(container,index=0){
    const y=i?320+(eyes[i][j+1]-525+4.8*breath+(378-eyes[i][j])*roll)*.552:j?196.5+.95*breath:201.7
    // Nested clips taper displacement towards the lashes without GPU readback.
    for(const k of [1,.74,.51]){
+    if(amount>.6||Math.abs(gx)+Math.abs(gy)<.03)break
     g.save();g.beginPath();g.ellipse(x,y,11*k,5.7*k,(j?-.26:.21)-roll,0,2*pi);g.clip()
     g.drawImage(im,gx*(3.9-3.2*k),gy*(1.9-1.5*k),480,640);g.restore()
    }
+   if(amount)lid(im,lids[i][j/2],breath,roll,amount)
   }
  }
  function lights(p){
@@ -493,7 +548,8 @@ export function createSpirit(container,index=0){
    if(lastDraw)return
    im=frame(1);if(!im.complete||!im.naturalWidth)return
   }
-  const key=[n,mirrored,action,gx.toFixed(2),gy.toFixed(2),action==='idle'&&n>=0?0:Math.round(life*30)].join('/')
+  const amount=blink(n)
+  const key=[n,mirrored,action,gx.toFixed(2),gy.toFixed(2),amount.toFixed(2),action==='idle'&&n>=0?0:Math.round(life*30)].join('/')
   if(key===lastDraw)return
   lastDraw=key;canvas.dataset.frame=n
   const air=action==='fly'?smooth(p*3)*smooth((1-p)*3):action==='land'?smooth(1-p):0
@@ -505,7 +561,7 @@ export function createSpirit(container,index=0){
   g.scale(mirrored?-1:1,1)
   if(i&&air)g.rotate(Math.sin(life*3)*air*.035)
   g.translate(-240,-320);g.drawImage(im,0,0,480,640)
-  if(n>=0){gaze(n,im);lights(p)}g.restore()
+  if(n>=0){gaze(n,im,amount);lights(p)}g.restore()
  }
  function tick(now){
   raf=0
@@ -567,7 +623,8 @@ export function createSpirit(container,index=0){
      enter(auto%36?'reunion':'curious')
     }else enter('idle')
    }
-   else if(action==='idle'&&++auto%3===2)enter(auto%2?'curious':'petal')
+   else if(action==='idle'&&++auto%(10+i)===0&&canvas.closest?.('#sprite')&&
+      document.body.dataset.mode==='home'&&!document.querySelector('dialog[open]'))enter(auto%(2*(10+i))?'curious':'petal')
    else{mirrored=false;enter('idle')}
   }
   const [start,len]=clips[action]

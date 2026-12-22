@@ -8,6 +8,7 @@ import android.view.View;
 /** Ground projected arrow plus a camera-facing full-body sprite at the projected footpoint. */
 final class GuideLayer extends View {
     static final int FOOT_X=14,FOOT_Y=15,HEIGHT=16,TURN=21,LIGHTS=22;
+    static final int CAUTION=LIGHTS+9;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
     private final Path arrow=new Path();
     private final Path upcoming=new Path();
@@ -67,7 +68,11 @@ final class GuideLayer extends View {
         arrow.close();
         paint.setStyle(Paint.Style.FILL);
         int turn=(int)xy[TURN];
-        paint.setColor(turn==0?0xed088571:0xf69f5114);
+        // Warn immediately. On leaving the warning zone let the amber tint
+        // settle in sync with the speed of the ground lights.
+        float blend=turn!=0?1:xy.length>CAUTION?xy[CAUTION]:0;
+        paint.setColor(Color.argb(237+Math.round(9*blend),8+Math.round(151*blend),
+                133-Math.round(52*blend),113-Math.round(93*blend)));
         c.drawPath(arrow,paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeJoin(Paint.Join.ROUND);
@@ -77,7 +82,7 @@ final class GuideLayer extends View {
         paint.setStyle(Paint.Style.FILL);
         float shaft=(float)Math.hypot(xy[6]-xy[8],xy[7]-xy[9]);
         float radius=Math.min(4*density,shaft*.14f);
-        for(int i=LIGHTS;i<xy.length;i+=3){
+        for(int i=LIGHTS;i+2<Math.min(CAUTION,xy.length);i+=3){
             float strength=xy[i+2];
             if(strength<=0)continue;
             paint.setColor(Color.argb((int)(65*strength),255,245,184));
@@ -87,7 +92,24 @@ final class GuideLayer extends View {
         }
         // A separate edge marker previews a turn without implying a crossing
         // at the ground arrow. A U-turn never borrows a right-turn marker.
-        if(Math.abs(turn)==1){
+        if(turn==2){
+            float cx=getWidth()*.5f,cy=getHeight()*.235f,r=11*density;
+            upcoming.rewind();
+            upcoming.moveTo(cx+r,cy+r);
+            upcoming.lineTo(cx+r,cy);
+            bounds.set(cx-r,cy-r,cx+r,cy+r);
+            upcoming.arcTo(bounds,0,-180);
+            upcoming.lineTo(cx-r,cy+r);
+            upcoming.lineTo(cx-r*1.6f,cy+r*.4f);
+            upcoming.moveTo(cx-r,cy+r);
+            upcoming.lineTo(cx-r*.4f,cy+r*.4f);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setColor(0xeb583521);paint.setStrokeWidth(8*density);
+            c.drawPath(upcoming,paint);
+            paint.setColor(0xffffdc88);paint.setStrokeWidth(4*density);
+            c.drawPath(upcoming,paint);
+        }else if(Math.abs(turn)==1){
             float sideX=turn<0?18*density:getWidth()-18*density;
             float midY=getHeight()*.44f;
             paint.setStyle(Paint.Style.STROKE);

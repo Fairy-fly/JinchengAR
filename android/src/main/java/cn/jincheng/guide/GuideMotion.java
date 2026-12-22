@@ -155,6 +155,7 @@ final class GuideMotion {
     float drift,lift,lead,bank;
     private long flowTime;
     private float caution,flow;
+    float caution(){return caution;}
     // Ease the virtual lead and the ground lights together. Never rotate the
     // ground arrow toward a side road before the user confirms the junction.
     float flow(long now,int turn,boolean still){

@@ -18,7 +18,9 @@ class Handler(SimpleHTTPRequestHandler):
    self.end_headers()
    self.wfile.write(b"""self.addEventListener('install',e=>e.waitUntil((async()=>{
     const c=await caches.open('jcar-650767e69094')
-    await c.addAll(['/characters/rear/0/274.webp','/characters/rear/4/68.webp'])
+    await c.add('/characters/rear/0/274.webp')
+    await c.put('/characters/2/8.webp',new Response('old smile'))
+    await c.put('/characters/rear/4/68.webp',new Response('old walk'))
    })()))""")
    return
   if self.path=='/characters/rear/5/69.webp':
@@ -57,7 +59,9 @@ with TestServer(('127.0.0.1',0),Handler) as srv,sync_playwright() as pw:
   assert p.evaluate("""async()=>{
     const keys=await caches.keys()
     const cache=await caches.open(keys.find(k=>k.startsWith('jcar-')&&k!=='jcar-650767e69094'))
-    return Boolean(await cache.match('/characters/rear/0/274.webp') && await cache.match('/characters/rear/4/68.webp'))
+    const gait=await cache.match('/characters/rear/4/68.webp')
+    const smile=await cache.match('/characters/2/8.webp')
+    return Boolean(smile && (await smile.blob()).size>1000 && await cache.match('/characters/rear/0/274.webp') && gait && (await gait.blob()).size>1000)
   }""")
   def tap(k):p.locator(f'[data-go="{k}"]:visible').first.click()
   tap('more');tap('install');tap('download')
@@ -67,7 +71,7 @@ with TestServer(('127.0.0.1',0),Handler) as srv,sync_playwright() as pw:
   p.reload()
   tap('search');p.locator('#query').fill('饭卡丢了');tap('result')
   assert '和平主楼' in p.locator('main section h2').inner_text()  # Building-level destination for the finance office
-  tap('plan');tap('walk');tap('next');tap('lost');tap('origin')
+  tap('plan');tap('manualStart');tap('walk');tap('next');tap('lost');tap('origin')
   p.locator('#query').fill('老校门');tap('result');tap('walk')
   tap('cast');p.locator('[data-go=who]').last.click()
   p.wait_for_timeout(1000)

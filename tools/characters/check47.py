@@ -16,14 +16,14 @@ for count,sign,size in [(274,-1,(384,512)),(458,1,(480,640))]:
  for i in range(1,count+1):
   p=pose(i*sign)
   with Image.open(p) as im:
-   assert im.mode=='RGBA' and im.size==size,p
+   assert im.mode=='RGBA' and (im.size==size or sign==1 and im.size==(576,768)),p
    x,y,r,b=im.getchannel('A').point(lambda a:255 if a>32 else 0).getbbox()
-   margins.append(min(x,y,size[0]-r,size[1]-b))
+   margins.append(min(x,y,im.width-r,im.height-b))
    pairs.append((p,web/p.relative_to(args.source)))
  print(count,'frames, minimum margin',min(margins),'at',margins.index(min(margins))+1)
  assert min(margins)>0
 # A rig still bound to its original action can silently yield identical frames.
-for a,b in [(-13,-18),(-58,-66),(-70,-78),(-30,-41),(-41,-159),(1,80),(1,150),(1,247),(1,299),(1,355),(1,425)]:
+for a,b in [(-13,-18),(-58,-66),(-70,-78),(-30,-41),(-41,-159),(61,80),(61,150),(61,247),(61,299),(61,355),(61,425)]:
  diff=ImageChops.difference(Image.open(pose(a)),Image.open(pose(b)))
  change=ImageStat.Stat(diff).mean[3]
  print(a,b,round(change,2))

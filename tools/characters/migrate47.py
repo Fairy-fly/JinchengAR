@@ -29,12 +29,18 @@ parser.add_argument("phase", choices=("rear", "walk", "fly", "front", "greet", "
 parser.add_argument("--source", type=Path, default=render_root / "Spring-4.7.blend")
 parser.add_argument("--output", type=Path, default=render_root / "frames47")
 parser.add_argument("--replace", action="store_true")
+parser.add_argument("--close", action="store_true")
+parser.add_argument("--span", nargs=2, type=int,metavar=('FIRST','LAST'))
 args = parser.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else [])
 D = args.output.resolve()
 src = args.source.resolve()
 b.context.preferences.edit.use_global_undo=False
 b.ops.wm.open_mainfile(filepath=str(src),load_ui=False,use_scripts=False)
 s=b.context.scene;rig=b.data.objects['SpringRig']
+if args.close:
+ sys.path.insert(0,str(Path(__file__).resolve().parent))
+ from spring_close import refine
+ refine(s)
 s.render.resolution_x=480;s.render.resolution_y=640;s.render.resolution_percentage=100
 s.render.use_simplify=True;s.render.simplify_subdivision_render=1
 s.cycles.samples=6;s.cycles.max_bounces=2;s.cycles.use_denoising=True
@@ -76,13 +82,34 @@ def flight(t,air):
   delta('Foot'+side,(3+sign*2*sin(t-.93))*air,0,0)
   delta('Curl'+side,air*(6+2.8*sin(t-1)),sign*air*(4+2*sin(t-.76)),0)
   delta('Hem'+side,air*(2+2*sin(t-.64)),sign*air*1.9,0)
+def shoe_profile():
+ # Round the outsole into the toe and heel without changing the upper rim.
+ soles={}
+ for o in s.objects:
+  if not o.name.startswith('薄底') or o.parent_bone not in ('FootL','FootR'):continue
+  o.data=o.data.copy()
+  verts=o.data.vertices
+  lo=min(v.co.y for v in verts);hi=max(v.co.y for v in verts)
+  base=min(v.co.z for v in verts)
+  for v in verts:
+   u=(v.co.y-lo)/(hi-lo)
+   v.co.z+=(.0038*smooth((.29-u)/.29)+.0018*smooth((u-.80)/.20))*smooth((base+.009-v.co.z)/.009)
+  o.data.update()
+  soles[o.parent_bone[-1]]=o
+ assert len(soles)==2
+ return soles
+
+def heights():
+ b.context.view_layer.update()
+ return {side:min((o.matrix_world@v.co).z for v in o.data.vertices) for side,o in soles.items()}
+
 def stride(n):
  # At 54 the left foot supports the body, at 62 the right.
  # Linear travel during stance, rounded toe-off and heel strike at +/-4.
  from math import acos, atan2, hypot, degrees
  p=(n-54)*pi/8
- weight=.012*cos(p-.1)
- drop=.012*sin(p-.15)**2
+ weight=.0095*cos(p-.14)
+ drop=.010*sin(p-.14)**2
  hips=rig.pose.bones['Hips']
  hips.location=hips.bone.matrix_local.to_3x3().transposed()@Vector((weight,0,-drop))
  delta('Chest',-2+.9*cos(2*p-.55),1.8*cos(p),-5*sin(p-.2))
@@ -90,9 +117,9 @@ def stride(n):
  for side,sign in [('L',1),('R',-1)]:
   t=((n-54+(0 if sign>0 else 8)+8)%16)-8
   # Distance and clearance are in rig units. Negative Y is forward.
-  travel=[0,.018,.036,.054,.067,.063,.046,.024,0][abs(t)]*(1 if t>0 else -1)
-  lift=[.016,.009,.004,.001,0,0,0,.001,.006,.019,.031,.038,.036,.026,.016,.009][t+8]
-  roll=[6,0,-6,-5,-1,0,0,0,0,0,0,1,7,19,26,19][t+8]
+  travel=[0,.016,.032,.048,.061,.058,.044,.024,0][abs(t)]*(1 if t>0 else -1)
+  lift=[.024,.016,.010,.005,.001,0,0,0,0,0,0,.002,.009,.022,.033,.032][t+8]
+  roll=[7,0,-5,-6,-3,0,0,0,0,0,0,1,6,14,19,15][t+8]
   # Solve two links in the sagittal plane from the authored rest offsets.
   thigh_bone=rig.data.bones['Thigh'+side]
   shin_bone=rig.data.bones['Shin'+side]
@@ -112,8 +139,15 @@ def stride(n):
   swing=sign*sin(p-.23)
   delta('UpperArm'+side,-13*swing,-sign*1.7,0)
   delta('Forearm'+side,-4-3*sin(p-.6)*sign,0,0)
-  delta('Hem'+side,5*sign*sin(p-.46)+2*sin(2*p-.7),2*cos(p-.39),-2*sin(p-.32))
-  delta('Curl'+side,3*sin(p-.53)+2*cos(2*p-.9),4*cos(p-.72),sign*1.8*sin(2*p-.56))
+  delta('Palm'+side,sign*2.6*sin(p-.67),0,sign*1.8*cos(p-.45))
+  delta('Hem'+side,5*sign*sin(p-.52)+1.45*sin(2*p-.7),2*cos(p-.45),-2*sin(p-.38))
+  delta('Curl'+side,2.4*sin(p-.77)+1.3*cos(2*p-1.1),3.2*cos(p-.91),sign*1.4*sin(2*p-.83))
+ # Use actual sole vertices after bone rotation, including heel and toe roll.
+ dz=floor_z-min(heights().values())
+ hips.location+=hips.bone.matrix_local.to_3x3().transposed()@Vector((0,0,dz))
+ h=heights()
+ print('CONTACT',n,*(round((v-floor_z)*1000,3) for v in h.values()),flush=True)
+ assert abs(min(h.values())-floor_z)<.0002
 
 def rear(n):
  # Shared standing anchors at 13, 30, 42, 78.
@@ -367,6 +401,9 @@ if args.phase in ('rear','walk','greet','present','tidy','scenes','face','recogn
   k=getattr(o.data,'shape_keys',None)
   if k:k.animation_data_clear()
  rest=[(a,a.matrix_basis.copy()) for a in rig.pose.bones]
+ if args.phase in ('rear','walk'):
+  soles=shoe_profile()
+  floor_z=min(heights().values())
  # Clear the original clips before keying the orbit and all rear poses.
  s.frame_start,s.frame_end=(54,69) if args.phase=='walk' else (1,78)
  s.camera.rotation_mode='QUATERNION'
@@ -405,4 +442,11 @@ else:
    a.rotation_quaternion=q
    a.keyframe_insert(data_path='rotation_quaternion',frame=n)
  s.render.filepath=str(D/'0')+'/#'
+ if args.close:
+  s.render.resolution_x=576;s.render.resolution_y=768
+  s.render.image_settings.quality=92
+ if args.span:
+  first,last=args.span
+  assert s.frame_start<=first<=last<=s.frame_end
+  s.frame_start=first;s.frame_end=last
  b.ops.render.render(animation=True)
