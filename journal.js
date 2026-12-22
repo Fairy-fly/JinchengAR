@@ -148,7 +148,7 @@ function detail(id){
  render(c[1],`<div class="jjLarge" data-grade="${grade}">${illustration(c,grade)}
  <small>${labels[grade]} · ${points[grade]} / 40 分</small><h2>${c[2]}</h2>
  <p>${['在沙盘上解谜得 10 分，或直接到现场寻物得 40 分。','到现场寻找花瓣，点亮卡片并再得 30 分。','花已绽放。重游仍可欣赏这处风景，积分不再增加。'][grade]}</p></div>
- <button class="jjPrimary" data-j="hunt" data-k="${id}">${['查看线索','去现场探索','重温探索'][grade]}</button>
+ <button class="jjPrimary" data-j="${temporary?'close':'hunt'}" data-k="${id}">${temporary?'返回课堂演示':['查看线索','去现场探索','重温探索'][grade]}</button>
  <button class="jjRow" data-j="guide">花灵互动 <small>${total()} 积分　›</small></button>`,true)
 }
 async function guide(){

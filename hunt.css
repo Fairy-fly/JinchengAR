@@ -49,3 +49,23 @@ main.camera.onpath #view:after{left:var(--aim);bottom:var(--panel);height:9%;tra
 #hunt .fpad .fwho{background:none;color:#19634d;text-align:left;font-weight:700}
 #hunt .fpad small{color:#506960}
 #hunt .fpad .fstop{flex:1.4}
+
+/* In landscape keep the stage in sight while operating the controls. */
+@media(orientation:landscape) and (min-width:560px) and (max-height:540px){
+ #hunt:has(>.fstage):not([hidden]){
+  width:min(calc(100% - var(--cut-left) - var(--cut-right)),960px);
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(266px,42%);grid-template-rows:auto 1fr;
+  padding-bottom:var(--safe)
+ }
+ #hunt:has(>.fstage) .hbar{grid-column:1/-1;padding: max(5px,env(safe-area-inset-top)) 12px 5px}
+ #hunt .fstage{height:auto;min-height:248px;margin:0 5px 0 10px}
+ #hunt .fpad{align-self:center;padding:4px 10px 4px 5px;gap:8px}
+ #hunt .fpad>div{gap:5px}
+ #hunt .fpad .pacebar span{padding:0 2px}
+ #hunt .fpad .pacebar button{font-size:13px;min-height:44px}
+ #hunt .fexamples button{font-size:12px}
+}
+@media(max-width:559px) and (max-height:650px){
+ #hunt .fstage{height:max(260px,calc(100dvh - 297px - var(--safe) - max(0px,env(safe-area-inset-top) - 12px)))}
+ #hunt .fpad{gap:5px}
+}

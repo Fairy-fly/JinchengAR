@@ -368,6 +368,8 @@ export function createSpirit(container,index=0){
   cache.set(n,im);return im
  }
  function setCharacter(id){
+  // life restarts for the incoming guide, so its tap deadline must restart too.
+  cancelPress();long=false;response=tapAfter=0;delete canvas.dataset.frame
   withdraw=null
   i=Number.isInteger(+id)&&+id>=0&&+id<6?+id:0
   travel=journey(i,frame,canvas,travelMode);afterTurn=afterGesture='';hover=false;mirrored=false;clips=i?others:spring;cache.clear();lastDraw='';life=auto=gx=gy=hold=0;release=null;enter('idle')

@@ -100,3 +100,24 @@ section .row button{padding-inline:5px}
  section .row,section .bar{gap:4px}
  section .row button{padding-inline:2px}
 }
+
+/* A narrow landscape device can still have a wide display cutout. */
+:root{--cut-left:env(safe-area-inset-left,0px);--cut-right:env(safe-area-inset-right,0px)}
+@media(max-height:650px){
+ header{top:max(8px,env(safe-area-inset-top))}
+}
+@media(orientation:landscape) and (max-height:540px){
+ header,section{left:max(16px,var(--cut-left));right:max(16px,var(--cut-right))}
+ aside{right:max(16px,var(--cut-right))}
+ dialog:not(#hunt):not(#jcJournal){max-width:calc(100% - var(--cut-left) - var(--cut-right))}
+ body:not(.lefty) main:not(.camera) #sprite{left:max(10px,var(--cut-left))}
+}
+@media(orientation:landscape) and (max-height:540px) and (max-width:849px){
+ .lefty aside{left:max(16px,var(--cut-left));right:auto}
+ .lefty main:not(.camera) #sprite{right:max(10px,var(--cut-right))}
+}
+@media(orientation:landscape) and (max-height:540px) and (min-width:850px){
+ header,section{left:max(32px,var(--cut-left));right:auto}
+ main:not(.camera) #sprite,body:not(.lefty) main:not(.camera) #sprite{left:calc(max(32px,var(--cut-left)) + 358px);bottom:var(--safe)}
+ aside{right:max(32px,var(--cut-right))}
+}
