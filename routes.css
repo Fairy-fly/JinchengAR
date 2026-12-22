@@ -93,4 +93,51 @@ body main.camera:has(.route-glow) #sprite.leading{bottom:calc(var(--panel) + min
 body.contrast .fix-strip{color:#082c24;background:white}
 body.large .fix-strip{font-size:16px}
 body[data-mode=detail] section .primary{flex:1.4}
-@media(max-height:590px){#startStatus{display:none}}
+
+
+/* Navigation first */
+main header>.search{font-weight:650;color:var(--ink)}
+main section h1{font-size:23px;margin:0}
+main section .bar>b,.match b,#estimate b{font-size:17px}
+main section [data-go=locate]{font-size:13px;font-weight:500;padding:3px;color:var(--sub)}
+.route-door{margin:6px 0 12px}
+.route-door button{min-height:52px}
+body[data-mode=home] main section nav{margin:0;padding:0;border:0;gap:7px}
+body[data-mode=home] main section nav .short{background:#163f3910;color:var(--ink);padding:6px 11px;font-weight:600;min-height:42px}
+body[data-mode=home] main section nav .short:before{display:none}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);margin-top:9px;padding-top:8px;gap:9px}
+.tabs>*{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;line-height:1.3;padding:2px;background:none;color:var(--sub);border-radius:15px;font-weight:600}
+.tabs span{background:#e2efe7;color:#065c4c}
+#list em{font:600 12px system-ui;background:#e2efe7;color:#155d49;border-radius:8px;padding:5px;white-space:nowrap}
+.match{background:var(--soft);padding:16px;margin-top:16px;border-radius:20px}
+.match img{display:block;width:100%;height:18dvh;object-fit:contain;margin-bottom:8px}
+.match button{width:100%}
+.stops{border-block:1px solid var(--line);margin:5px 0 8px}
+.stops button{display:flex;width:100%;align-items:center;gap:10px;text-align:left;min-height:44px;padding:5px}
+.stops button:before{content:'';border-radius:50%;background:#2377d9;width:10px;height:10px;flex:none}
+.stops button+button:before{background:#c66038}
+.stops svg{margin-left:auto;width:16px}
+section [data-go=osm].primary{flex:3;min-height:52px}
+.guiding header{display:none}
+.guiding section .cue{position:fixed;z-index:4;top:max(12px,env(safe-area-inset-top));left:14px;right:14px;margin:auto;max-width:520px;border-radius:23px;background:#124d44;color:white;padding:9px 14px;box-shadow:var(--float)}
+.guiding .cue h2{font-size:21px;margin:0;color:white}
+.guiding .cue h2:before{color:white}
+.guiding .cue button{background:#ffffff20;color:white}
+.guiding section .row .primary{flex:2}
+.guiding section .row:has([data-go=reached]:not([hidden])) [data-go=cast]{display:none}
+.guiding section .row:has([data-go=reached]:not([hidden])) :is([data-go=cam],[data-go=immersive]){display:none}
+@media(max-width:849px){
+ body[data-mode] main>section{left:0;right:0;bottom:0;padding:14px 19px max(14px,env(safe-area-inset-bottom));border-radius:28px 28px 0 0;max-height:57dvh}
+ body[data-mode=home] main>section{padding-top:12px}
+}
+@media(max-height:700px),(max-width:360px){
+ body[data-mode] main>section{padding:9px 12px max(8px,env(safe-area-inset-bottom))}
+ main section h1{font-size:20px}
+ main section .route-door{margin:1px 0 2px}
+ .tabs{margin-top:6px;padding-top:4px}
+ .guiding .cue h2{font-size:17px}
+}
+
+.path-frame{position:relative;height:46dvh;min-height:220px;overflow:hidden;border-radius:18px;margin:14px 0}
+#pathPreview canvas{pointer-events:none}
+@media(max-width:360px){#estimate b{font-size:14px}#estimate .link{font-size:13px}}

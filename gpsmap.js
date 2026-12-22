@@ -14,6 +14,11 @@ function init(el){
  <button class="glass" aria-label="跟随当前位置" aria-pressed="true">跟随</button>
  </div>
  <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="position:absolute;right:12px;top:max(143px,env(safe-area-inset-top) + 125px);border-radius:8px;background:#fffef7df;color:#365a55;padding:3px 7px;font-size:11px">© OpenStreetMap contributors</a>`
+ const preview=el.id==='pathPreview'
+ if(preview){
+  el.querySelector('div').hidden=true
+  el.querySelector('a').style.top='6px'
+ }
  const canvas=el.firstElementChild,ctx=canvas.getContext('2d')
  const [plus,minus,follow]=el.querySelectorAll('button')
  const state={zoom:1.36,center:[30.729,103.947],follow:true,track:[]}
@@ -65,10 +70,19 @@ function init(el){
   ctx.setTransform(ratio,0,0,ratio,0,0)
   ctx.clearRect(0,0,w,h)
   ctx.lineJoin=ctx.lineCap='round'
-  const {zoom:z,pos,track,heading}=state
+  const {pos,track,heading}=state
+  let z=state.zoom
   if(state.follow&&valid(pos||track[0]))state.center=pair(pos||track[0])
   const panel=document.querySelector('section')?.offsetHeight||0
-  const midX=w>=850?(w+370)/2:w/2,midY=w>=850?h/2:Math.max(h*.32,(h-panel+100)/2)
+  let midX=w>=850?(w+370)/2:w/2,midY=w>=850?h/2:Math.max(h*.32,(h-panel+100)/2)
+  if(preview&&track.length){
+   const pts=pos?[...track,pos]:track
+   const lat=pts.map(p=>p.lat),lng=pts.map(p=>p.lng)
+   const a=Math.min(...lat),b=Math.max(...lat),c=Math.min(...lng),d=Math.max(...lng)
+   state.center=[(a+b)/2,(c+d)/2]
+   midX=w/2;midY=h/2+20
+   z=Math.min(3,(w-72)/Math.max(1,(d-c)*east),(h-112)/Math.max(1,(b-a)*north))
+  }
   const xy=([lat,lng])=>[midX+(lng-state.center[1])*east*z,midY-(lat-state.center[0])*north*z]
   function stroke(color,width){
    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke()
@@ -123,6 +137,7 @@ function init(el){
    circle(x,y,10,'#156ed1','#fff',3)
   }
   label('↑ 北',w-40,115,'#285549')
+  if(preview)return
   const meters=[5,10,20,50,100,200,500].find(n=>n*z>=34)
   const length=meters*z
   ctx.beginPath();ctx.moveTo(20,160);ctx.lineTo(20,164);ctx.lineTo(20+length,164);ctx.lineTo(20+length,160)
