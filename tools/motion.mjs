@@ -141,6 +141,27 @@ const stopped=data.walkCycles
 run(500)
 assert.equal(data.walkCycles,stopped)
 spring.destroy()
+for(const mode of ['walk','fly']){
+ const host=createSpirit({append(){}},0)
+ host.setTravelMode(mode)
+ host.play('lead');run(99)
+ host.play('introduce')
+ const poses=new Set()
+ for(let i=0;i<330;i++){
+  if(i%45===0)host.play('lead')
+  run(1)
+  if(data.expression==='introduce')poses.add(-Number(data.frame))
+ }
+ assert(poses.has(130)&&poses.size>=22,mode)
+ assert.equal(data.introducing,'0')
+ host.play('introduce')
+ for(let i=0;i<240&&data.expression!=='introduce';i++)run(1)
+ assert.equal(data.expression,'introduce')
+ host.play('bankLeft');run(1)
+ assert.equal(data.introducing,'0')
+ assert.equal(data.expression,'')
+ host.destroy()
+}
 console.log('Spring checked back, kept her feet planted, resumed and yielded to a turn')
 
 const adaptive=createSpirit({append(){}},0)

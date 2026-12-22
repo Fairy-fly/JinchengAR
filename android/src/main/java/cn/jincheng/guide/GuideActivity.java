@@ -26,6 +26,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
     private LocationManager locations;
     private Direction.Leg leg;
     private volatile long fixAt;
+    private volatile int invitation;
     private long lastSample;
     private volatile float course;
     private boolean warned,turnSoon;
@@ -86,6 +87,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
             return;
         }
         course=(float)leg.bearing;
+        invitation=GuideMotion.invitationFor(!landmark.isEmpty(),leg.turn,leg.remaining,l.getAccuracy());
         fixAt=t;
         turnSoon=leg.turn!=0&&leg.remaining<=(turnSoon?26:22);
         if(turnSoon&&!warned&&stopped){
@@ -502,7 +504,8 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         int clip=motion.projectedClip(elapsed,still,0);
         float drift=0;
         if(leg!=null){
-            int moving=motion.glide(t,trace.x,trace.z,Math.toDegrees(target),still);
+            int cue=Math.abs(error)<=12&&fixAt!=0&&t-fixAt<=2400?invitation:GuideMotion.QUIET;
+            int moving=motion.glide(t,trace.x,trace.z,Math.toDegrees(target),still,cue);
             target=motion.course();
             clip=motion.projectedClip(elapsed,still,moving);
             drift=motion.drift;

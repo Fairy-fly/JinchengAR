@@ -13,6 +13,14 @@ final class GuideMotion {
     private boolean gliding,walking,spring;
     private double stride,spacing,footSpeed;
     private double greeting,nod;
+    static final int QUIET=0, WAVE=1, INTRODUCE=2;
+    private int invitation;
+    private long nextInvitation;
+    private boolean introduced,closing;
+    static int invitationFor(boolean landmark,int turn,double remaining,float accuracy){
+        if(!(accuracy>0&&accuracy<=7&&remaining>=30))return QUIET;
+        return landmark&&turn==0&&remaining<=65?INTRODUCE:WAVE;
+    }
     private boolean hasWalked;
     boolean waiting(){return sample!=0&&!gliding&&blink>=580;}
     private long footprintTime;
@@ -60,6 +68,7 @@ final class GuideMotion {
     }
     private static final long LAND=600;
     void configure(boolean walk,boolean springModel){
+        introduced=false;nextInvitation=0;
         walking=walk;spring=springModel;reset();
     }
     // The spring model has a separate shoe-contact cycle. Other spirits
@@ -95,6 +104,9 @@ final class GuideMotion {
 
     /** Filter AR odometry independently of GPS. Ease out and reverse the glance on restart. */
     int glide(long t,double x,double z,double heading,boolean reduced){
+        return glide(t,x,z,heading,reduced,WAVE);
+    }
+    int glide(long t,double x,double z,double heading,boolean reduced,int cue){
         if(sample==0||t<=sample||t-sample>300){
             velocitySample=sample=t;eyeX=x;eyeZ=z;pace=look=velocity=roll=0;
             stride=travel=blink=0;gliding=false;azimuth=heading;
@@ -130,14 +142,26 @@ final class GuideMotion {
         // One invitation per stop. Never wave on first acquiring the ground.
         int reaction=0;
         if(spring&&hasWalked&&!reduced&&look==1){
-            if(!gliding&&restPhase>=1510&&restPhase<3800&&blink<7650){
-                greeting=Math.min(29,greeting+dt*.014);
-            }else if(gliding&&greeting>0&&greeting<29){
-                greeting=greeting<12?Math.max(0,greeting-.078*dt):Math.min(29,greeting+.09*dt);
+            if(!gliding&&blink>=1510&&blink<1850&&greeting==0&&nod==0&&
+                    cue!=QUIET&&t>=nextInvitation&&velocity==0){
+                invitation=cue==INTRODUCE&&!introduced?INTRODUCE:WAVE;
+                introduced|=invitation==INTRODUCE;
+                nextInvitation=t+45000;
+                closing=false;
+                greeting=1;
+            }else if(greeting>0){
+                // Both clips start and end at pose 41. On interruption take
+                // the shorter path back, even if the signal recovers mid-exit.
+                int end=invitation==INTRODUCE?25:29;
+                closing|=gliding||velocity>.2||cue==QUIET||blink>=3800||
+                    (invitation==INTRODUCE&&cue!=INTRODUCE);
+                greeting+=dt*(closing?(greeting<end*.45?-.066:.077):.014);
+                if(greeting<=0||greeting>=end)greeting=0;
             }
-            if(greeting>0&&greeting<29){
-                reaction=78+Math.max(1,Math.min(28,(int)Math.round(greeting)));
-            }else if(gliding||nod>0){
+            if(greeting>0){
+                boolean scene=invitation==INTRODUCE;
+                reaction=(scene?118:78)+Math.max(1,Math.min(scene?24:28,(int)Math.round(greeting)));
+            }else if((gliding||nod>0)&&cue!=QUIET){
                 nod+=dt*(.023+.026*pace);
                 if(nod<13)reaction=106+Math.max(1,Math.min(12,(int)Math.round(nod)));
             }

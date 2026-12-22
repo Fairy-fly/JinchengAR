@@ -196,6 +196,32 @@ public class DirectionTest {
             companion.reset();
             check(!companion.waiting());
         }
+        check(GuideMotion.invitationFor(true,1,22,4)==GuideMotion.QUIET);
+        check(GuideMotion.invitationFor(true,0,42,9)==GuideMotion.QUIET);
+        check(GuideMotion.invitationFor(false,0,42,4)==GuideMotion.WAVE);
+        check(GuideMotion.invitationFor(true,0,42,4)==GuideMotion.INTRODUCE);
+        for(boolean walk:new boolean[]{false,true})for(int dt:new int[]{16,33,65}){
+            for(int cut:new int[]{0,4800,5500}){
+                GuideMotion guide=new GuideMotion();
+                guide.configure(walk,true);
+                int count=0,peak=0;
+                double z=0;
+                for(int t=dt;t<15500;t+=dt){
+                    if(t<2300||t>=7300&&t<9700)z-=dt*.001;
+                    int cue=cut>0&&t>=cut&&t<6500?GuideMotion.QUIET:GuideMotion.INTRODUCE;
+                    int clip=guide.glide(t,0,z,0,false,cue);
+                    if(clip>=119){
+                        count++;
+                        peak=Math.max(peak,clip);
+                        check(clip<=142&&t<7100&&guide.waiting());
+                        if(cut>0)check(t<cut+300);
+                    }
+                    check(clip<79||clip>106);
+                }
+                check(count>0);
+                if(cut==0)check(peak==142);
+            }
+        }
         check(GuideMotion.foreground(1000,2));
         check(!GuideMotion.foreground(0,2)&&!GuideMotion.foreground(1900,2));
         check(!GuideMotion.foreground(2500,2)&&!GuideMotion.foreground(1000,Float.NaN));

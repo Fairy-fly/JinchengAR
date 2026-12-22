@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import vm from 'node:vm'
+import {vector} from '../web/geo.js'
+import {lines,shapes} from '../web/data/outdoor.js'
+
+const src=readFileSync(new URL('../web/app.js',import.meta.url),'utf8')
+const actions=[]
+const state={vector,step:0,spirit:{},play:a=>actions.push(a),cfg:{},low:false,dialog:{},document:{},inspected:null,
+ marker:{moving:true,pace:1.2},start:{name:'起点'},place:{name:'终点'},Date:{now:()=>state.pos.time}}
+vm.runInNewContext(src.slice(src.indexOf('function scenery('),src.indexOf('const outdoorReady=')),state)
+const campus=state.scenery(lines,shapes)
+assert.ok(campus.junctions.length>0)
+assert.ok(campus.sights.length>=10)
+// Find a straight stretch on the bundled campus network with a landmark ahead.
+function sample(){
+ for(const [a,b] of lines){
+  const from={lat:a[0],lng:a[1]},to={lat:b[0],lng:b[1]}
+  const {distance,bearing}=vector(from,to)
+  for(let i=12;i<distance;i++){
+   const point=s=>({lat:a[0]+(b[0]-a[0])*(i+s-9)/distance,lng:a[1]+(b[1]-a[1])*(i+s-9)/distance})
+   if(campus.junctions.some(j=>vector(point(9),j).distance<31))continue
+   const name=state.nearbySight(point(9),bearing,campus.sights)
+   if(name&&state.nearbySight(point(8),bearing,campus.sights)===name)return {point,name,bearing}
+  }
+ }
+ throw Error('No observable landmarks')
+}
+const {point,name,bearing}=sample()
+state.campus=campus
+vm.runInNewContext('surroundings=campus',state)
+function pass(t,accuracy=5,distance=98,clear=true){
+ for(let s=0;s<=9;s++){
+  state.pos={...point(s),time:(t+s)*1000,accuracy}
+  state.guidance={bearing,distance,remaining:150,progress:s}
+  state.noticeScenery(clear)
+ }
+}
+pass(0,11)
+pass(20,4,29)
+pass(40,4,75,false)
+state.dialog.open=true;pass(60);state.dialog.open=false
+state.cfg.still=true;pass(80);state.cfg.still=false
+campus.junctions.push(point(6));pass(100);campus.junctions.pop()
+state.place.name=name;pass(120);state.place.name='终点'
+assert.deepEqual(actions,[])
+pass(140)
+assert.deepEqual(actions,['introduce'])
+vm.runInNewContext('greeted.clear()',state)
+pass(180)
+assert.equal(actions.length,1)
+pass(240);pass(370)
+assert.deepEqual(actions,['introduce','introduce'])
+console.log('context16 OK',name)

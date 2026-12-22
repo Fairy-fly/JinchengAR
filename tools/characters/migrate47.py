@@ -6,6 +6,7 @@ rear (1–78), fly (403–458) and front (1–402), changing the first argument:
     blender -b --factory-startup --python-exit-code 1 -P migrate47.py -- rear
 
 Use walk for the 16-frame gait (54–69) and greet for the 40 reaction frames (79–118).
+Use present for the landmark gesture (119–142), bracketed by rear frame 41.
 Use --source and --output for custom paths. Existing files under
 render/frames47/{rear/0,0} are preserved unless --replace is supplied.
 Use a new output directory after changing the rig, pose curves or material.
@@ -20,7 +21,7 @@ from mathutils import Vector, Euler, Matrix
 
 render_root = Path(__file__).resolve().parent / "render"
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("phase", choices=("rear", "walk", "fly", "front", "greet"))
+parser.add_argument("phase", choices=("rear", "walk", "fly", "front", "greet", "present"))
 parser.add_argument("--source", type=Path, default=render_root / "Spring-4.7.blend")
 parser.add_argument("--output", type=Path, default=render_root / "frames47")
 parser.add_argument("--replace", action="store_true")
@@ -144,6 +145,38 @@ def rear(n):
   delta('Curl'+side,0,2*breath-3*sweep,sign*4*glance)
  if fly:flight(t,a)
 
+def present(n):
+ # 119..142: look toward the landmark, invite with an open hand, return to 41.
+ rear(41)
+ u=(n-118)/25
+ def ease(start,peak,release):
+  return smooth((u-start)/(peak-start))*smooth((1-u)/(1-release))
+ gaze=ease(0,.32,.55)
+ lead=ease(.04,.43,.61)
+ settle=sin(2*pi*u)*sin(pi*u)**2
+ delta('Head',-4*gaze+2*settle,4*gaze,20*gaze-5*lead)
+ delta('Chest',-1.5*lead,2*lead,7*lead)
+ for side,sign in [('L',1),('R',-1)]:
+  delta('Curl'+side,-3*settle,sign*2*lead,-8*ease(.12,.52,.64)+4*settle)
+  delta('Hem'+side,1.6*settle,sign*1.2*lead,-2*ease(.1,.52,.67))
+ from mathutils import Quaternion
+ axis=s.camera.matrix_world.to_quaternion()@Vector((0,0,1))
+ def orient(bone):
+  q=bone.bone.matrix_local.to_quaternion()
+  if bone.parent:q=orient(bone.parent)@bone.parent.bone.matrix_local.to_quaternion().inverted()@q
+  return q@bone.matrix_basis.to_quaternion()
+ for (bone,q),amount,angle in zip(arm,[lead,ease(.09,.45,.63),ease(.14,.49,.64)],[8,-74,-11]):
+  bone.rotation_quaternion=bone.rotation_quaternion.slerp(q,amount)
+  local=(rig.matrix_world.to_quaternion()@orient(bone)).inverted()@axis
+  bone.rotation_quaternion=bone.rotation_quaternion@Quaternion(local,radians(angle*amount))
+ for key,base,raised in expressions:
+  value=base+(raised-base)*ease(.13,.5,.63)
+  if key.name=='含笑':value=base+(1-base)*.65*ease(.1,.42,.71)
+  elif key.name=='扬眉':value=base+.34*ease(.02,.24,.45)
+  elif key.name=='合':value=base+(1-base)*.78*smooth(1-abs(u-.72)/.085)
+  key.value=value
+  key.keyframe_insert(data_path='value',frame=n)
+
 def greeting(n):
  # Both sequences begin and end in the exact planted over-shoulder pose.
  rear(41)
@@ -193,11 +226,11 @@ s.render.use_file_extension=True
 s.render.threads_mode='FIXED'
 s.render.threads=8
 b.context.preferences.edit.use_global_undo=False
-if args.phase in ('rear','walk','greet'):
+if args.phase in ('rear','walk','greet','present'):
  (D/'rear/0').mkdir(parents=True,exist_ok=True)
  s.render.resolution_x=384;s.render.resolution_y=512
  arm=[];expressions=[]
- if args.phase=='greet':
+ if args.phase in ('greet','present'):
   s.frame_set(81)
   arm=[(rig.pose.bones[name],rig.pose.bones[name].rotation_quaternion.copy()) for name in ('UpperArmL','ForearmL','PalmL')]
   raised=[(key,key.value) for o in s.objects if getattr(o.data,'shape_keys',None)
@@ -213,8 +246,10 @@ if args.phase in ('rear','walk','greet'):
  s.frame_start,s.frame_end=(54,69) if args.phase=='walk' else (1,78)
  s.camera.rotation_mode='QUATERNION'
  if args.phase=='greet':s.frame_start,s.frame_end=79,118
+ if args.phase=='present':s.frame_start,s.frame_end=119,142
  for n in range(s.frame_start,s.frame_end+1):
   if args.phase=='greet':greeting(n)
+  elif args.phase=='present':present(n)
   else:rear(n)
   for bone in rig.pose.bones:
    bone.keyframe_insert(data_path='rotation_quaternion',frame=n)

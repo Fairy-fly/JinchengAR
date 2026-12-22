@@ -18,12 +18,18 @@ function journey(id,frame,canvas,mode){
  // A reversible takeoff connects them to the rear flight cycle.
  let ground=1
  let requested=1,adaptive=false
- let gesture=0,ack=0
+ let gesture=0,ack=0,present=null,lower=0
+ const navigating=!!canvas.closest?.('#sprite')
+ function presentation(value){
+  present=value
+  canvas.dataset.introducing=value===null?'0':'1'
+ }
+ presentation(null)
  function setPace(value){
   if(!Number.isFinite(value)||value<0)return
   adaptive=true
   requested=value===0?0:Math.min(1.55,Math.max(.45,value))
-  if(!requested&&moving())request('check')
+  if(!requested&&(moving()||present!==null))request('check')
  }
  // Keep the street odometer tied to poses that actually reached the canvas.
  let cycles=0,unshown=0,stepPhase=0,straight=0,curious=false,encounters=0
@@ -33,6 +39,8 @@ function journey(id,frame,canvas,mode){
   canvas.dataset.glancing=curious?'1':'0'
  }
  function releaseGlance(){
+  lower=0
+  if(present!==null){presentation(null);intent='wait'}
   curious=false;straight=0
   if(state==='peek'){
    pending=stalled=unshown=0
@@ -59,6 +67,17 @@ function journey(id,frame,canvas,mode){
   gesture=ack=0;canvas.dataset.expression=''
  }
  function request(command){
+  if(command==='introduce'){
+   if(id||present!==null||lower||!requested||bankTime>0||gesture||ack)return
+   presentation(0)
+   command='check'
+  }else if(present!==null){
+   if(command==='lead')return
+   lower=present
+   presentation(null)
+   pending=stalled=unshown=0
+   if(state==='peek')switchTo('return',phase)
+  }
   // A route heartbeat cannot cancel a wait while the user is stationary.
   if(!requested&&(command==='lead'||command==='brisk'))return
   bank=command==='bankLeft'?-1:command==='bankRight'?1:0
@@ -110,6 +129,14 @@ function journey(id,frame,canvas,mode){
   // The torso leans into the bend before the centre of mass follows.
   // The final turn frames ease the guide back to the front pose at rest.
   bankTime-=dt
+  // Withdraw via the closer end of the gesture. Never wait for a cold
+  // decorative frame while the user needs a turn instruction.
+  if(lower){
+   lower=lower<12?Math.max(0,lower-dt*44):Math.min(24,lower+dt*44)
+   const pose=119+Math.floor(lower)
+   if(lower&&lower<24&&frame(-pose).naturalWidth)return -pose
+   lower=0
+  }
   if(curious&&state!=='stride'&&(clock-=dt)<=0){
    // A lost position heartbeat must not trigger a fresh step on return.
    intent='wait';curious=false
@@ -141,7 +168,7 @@ function journey(id,frame,canvas,mode){
    if(clock<=0&&moving()){intent='wait';straight=0;curious=false}
    // Only pause on a long, uneventful walk. Repeated lead signals keep the
    // route alive, but turns, acceleration and gestures take priority.
-   if(!id&&ground===1&&target()===1&&intent==='lead'&&bankTime<=0){
+   if(!navigating&&!id&&ground===1&&target()===1&&intent==='lead'&&bankTime<=0){
     straight+=dt
     if(straight>=[7.3,14.8,11.6][encounters%3]&&clock>1.9)curious=true
    }else straight=0
@@ -185,7 +212,14 @@ function journey(id,frame,canvas,mode){
    if(state==='peek'&&phase===11){
     waiting+=dt
     // Only a real stop invites a wave. Keep the ordinary route glance brief.
-    if(!id&&!curious&&(gesture||ack||intent==='check'||moving())){
+    if(present!==null){
+     present+=dt*15
+     n=Math.min(142,119+Math.floor(present))
+     canvas.dataset.expression='introduce'
+     if(present>=24){
+      presentation(null);intent='wait';switchTo('return',11)
+     }
+    }else if(!id&&!curious&&(gesture||ack||intent==='check'||moving())){
      if(!ack&&!moving()&&waiting>.16&&gesture<29)gesture=Math.min(29,gesture+dt*14)
      if(moving()&&gesture>0&&gesture<29){
       // Lower a half-raised hand via the nearest relaxed pose.
@@ -207,18 +241,19 @@ function journey(id,frame,canvas,mode){
      switchTo('return',11)
     }
    }
-   if(phase===0&&direction<0){curious=false;glanceIn=5.3+id*.33+1.4*Math.sin(beat*.39);switchTo('hold')}
+   if(phase===0&&direction<0){curious=false;glanceIn=(navigating?22:5.3)+id*.33+1.4*Math.sin(beat*.39);switchTo('hold')}
   }
   const pose=awaitPose(n,dt)
   for(let k=1;k<=7;k++){
    let preload=n+k*direction
    if(n>=14&&n<=29)preload=14+(n-14+k)%16
    else if(n>=54&&n<=69)preload=54+(n-54+k)%16
+   else if(n>=119){if(preload>142)preload=41}
    else if(n>=79){if(preload>118)preload=41}
    else if(n>=70&&(preload<70||preload>78))preload=(target()?54:14)+k-1
-   else if(!id&&state==='peek'&&n>=38&&preload>41&&!curious)preload=(moving()||gesture>=29?107:79)+k-1
+   else if(!id&&state==='peek'&&n>=38&&preload>41&&!curious)preload=(present!==null?119:moving()||gesture>=29?107:79)+k-1
    else if(n<=53&&preload>53)preload=42+preload-54
-   if(preload>0&&preload<=(id?53:118))frame(-preload)
+   if(preload>0&&preload<=(id?53:142))frame(-preload)
   }
   if(!id&&state==='go'&&phase>7)for(let k=0;k<4;k++)frame(target()?-54-k:-78+k)
   return pose
@@ -281,7 +316,7 @@ export function createSpirit(container,index=0){
   if(!resuming)afterGesture=''
   if(dead)return
   if(reduced()){name='idle';travel.clear();afterGesture=afterTurn=''}
-  if(['lead','brisk','wait','check','bankLeft','bankRight'].includes(name)){
+  if(['lead','brisk','wait','check','bankLeft','bankRight','introduce'].includes(name)){
    afterTurn=afterGesture='';release=null;next='';hover=mirrored=false
    travel.request(name);wake();return
   }
@@ -320,7 +355,15 @@ export function createSpirit(container,index=0){
   cancelPress();long=false;origin=e;track(e)
   press=setTimeout(()=>{long=true;if(!hover)play('curious')},490)
  }
- function tap(){if(!hover&&!long)play(travel.active()?'check':'touch');long=false}
+ let response=0,tapAfter=0
+ function tap(){
+  if(!hover&&!long&&life>=tapAfter){
+   if(travel.active())play('check')
+   else play(i?'touch':['joy','curious','wave'][response++%3])
+   tapAfter=life+1.6
+  }
+  long=false
+ }
  function gaze(n,im){
   if(n<0||action!=='idle'||(!i&&n>=26&&n<=33)||Math.abs(gx)+Math.abs(gy)<.03)return
   const breath=i?smooth(n<=8?(n-1)/7:(16-n)/8):.5-.5*Math.cos((n-1)*pi/30)
@@ -446,8 +489,11 @@ export function createSpirit(container,index=0){
  observer.observe(canvas)
  document.addEventListener('pointermove',track,{passive:true})
  document.addEventListener('visibilitychange',resume)
- canvas.addEventListener('click',tap)
- canvas.addEventListener('pointerdown',startPress)
+ // The street controller owns taps, including the turn and ground-lock guards.
+ if(!canvas.closest?.('.fpilot')){
+  canvas.addEventListener('click',tap)
+  canvas.addEventListener('pointerdown',startPress)
+ }
  for(const e of ['pointerup','pointercancel','pointerleave'])canvas.addEventListener(e,cancelPress)
  low.addEventListener('change',resume)
  setCharacter(index)

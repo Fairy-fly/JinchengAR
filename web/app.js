@@ -301,7 +301,7 @@ function more(){
  (place?btn('common','设为常用起点 · '+place.name,'item')+btn('detail','查看目的地','item')+btn('report','纠错或反馈道路封闭','item')+btn('home','结束并回到首页','item'):'')+
  (low?'<p>正在省电，花灵动作已暂停。</p>':'')+'<h3>偏好</h3><p>常用起点　'+P[cfg.origin].name+'</p>'+row(...themes.map((t,i)=>btn('theme',t,cfg.theme===i?'primary':'',i)))+
  [['large','放大路书文字'],['contrast','高对比路书'],['lefty','左手操作'],['still','减少动态效果'],['haptics','路口振动提醒（设备支持时）'],['sound','语音播报（需系统语音支持）']].map(([k,t])=>`<label class="item"><span class="grow">${t}</span><input type="checkbox" data-setting="${k}" ${cfg[k]?'checked':''}></label>`).join('')+
- (location.protocol!=='file:'?btn('field','实地核验与试走记录','item'):'')+btn('install','安装与离线使用','item')+btn('packages','入口与通行资料','item')+btn('survey',record?(locating?'正在记录 · 点击查看':'记录暂停 · 点击继续'):'定位与实走轨迹','item')+btn('reports','本地反馈 · '+cfg.reports.length,'item')+btn('help','使用帮助与权限','item')+'<p>AR 锦城引路　0.15.0 · 非官方校园导览<br>© OpenStreetMap contributors · ODbL<br>https://www.openstreetmap.org/copyright<br>沙盘依据校园资料制作，未完成实地标定。</p>')
+ (location.protocol!=='file:'?btn('field','实地核验与试走记录','item'):'')+btn('install','安装与离线使用','item')+btn('packages','入口与通行资料','item')+btn('survey',record?(locating?'正在记录 · 点击查看':'记录暂停 · 点击继续'):'定位与实走轨迹','item')+btn('reports','本地反馈 · '+cfg.reports.length,'item')+btn('help','使用帮助与权限','item')+'<p>AR 锦城引路　0.16.0 · 非官方校园导览<br>© OpenStreetMap contributors · ODbL<br>https://www.openstreetmap.org/copyright<br>沙盘依据校园资料制作，未完成实地标定。</p>')
 }
 function help(){
  show('使用帮助',`<h3>先选地点，再选起点</h3><p>双指缩放、拖动沙盘，或按课程代码搜索。地点页可收藏或查看建筑说明。在路线页点击起点即可更换。行走时按路口手动翻步，走错时从附近地标重新规划。</p>
@@ -310,7 +310,58 @@ function help(){
 }
 let outdoor=null,targets=[],usingOSM=false,locating=false
 let campusScope=null
+// Use road junctions and landmark outlines in the same WGS84 frame as the tracker.
+function scenery(lines,shapes){
+ const degree=new Map()
+ for(const line of lines)for(const p of line)degree.set(String(p),(degree.get(String(p))||0)+1)
+ const junctions=[...degree].filter(([,n])=>n>=3).map(([key])=>{
+  const [lat,lng]=key.split(',').map(Number);return {lat,lng}
+ })
+ const sights=shapes.filter(([,name])=>['苹果湖','爱心湖','桃李湖','锦城农场','图书馆','体育馆','忠孝大楼','仁爱大楼','信义大楼','四维大楼','和平大楼'].includes(name))
+ return {junctions,sights}
+}
+function nearbySight(p,bearing,sights){
+ const scale=111195*Math.cos(p.lat*Math.PI/180),angle=bearing*Math.PI/180
+ let best=32,name=''
+ for(const [,label,outline] of sights){
+  let nearest=Infinity,forward=0
+  for(let i=0;i<outline.length;i++){
+   const [a,b]=outline[i],[c,d]=outline[(i+1)%outline.length]
+   const x=(b-p.lng)*scale,y=(a-p.lat)*111195,u=(d-b)*scale,v=(c-a)*111195
+   const t=Math.max(0,Math.min(1,-(x*u+y*v)/(u*u+v*v||1)))
+   const dx=x+t*u,dy=y+t*v,dist=Math.hypot(dx,dy)
+   if(dist<nearest){nearest=dist;forward=dx*Math.sin(angle)+dy*Math.cos(angle)}
+  }
+  if(nearest<best&&forward>=2){best=nearest;name=label}
+ }
+ return name
+}
+let surroundings=null,quiet=null,lastGreeting=-Infinity
+const greeted=new Set()
+function noticeScenery(clear){
+ // One silent acknowledgement, only after a continuous stretch of easy walking.
+ if(!clear||!surroundings||!spirit||cfg.still||low||dialog.open||document.hidden||
+    !marker?.moving||marker.rest||marker.pace>2.1||pos.accuracy>9||Date.now()-pos.time>3200||
+    guidance.distance<37||guidance.remaining<48||pos.time-lastGreeting<90000||
+    (inspected&&length(inspected.points.slice(0,inspected.steps[step].index+1))-guidance.progress<30)){
+  quiet=null;return
+ }
+ if(quiet?.time===pos.time)return
+ if(surroundings.junctions.some(j=>vector(pos,j).distance<16+pos.accuracy)){quiet=null;return}
+ if(!quiet||pos.time-quiet.time>3500||quiet.step!==step){
+  quiet={time:pos.time,since:pos.time,at:guidance.progress,step};return
+ }
+ quiet.time=pos.time
+ if(pos.time-quiet.since<7000||guidance.progress-quiet.at<4)return
+ const name=nearbySight(pos,guidance.bearing,surroundings.sights)
+ if(!name||greeted.has(name)||name===place.name||name===start.name){quiet.name=null;return}
+ if(quiet.name!==name){quiet.name=name;quiet.first=pos.time;return}
+ if(pos.time-quiet.first<750)return
+ greeted.add(name);lastGreeting=pos.time;quiet=null
+ play('introduce')
+}
 const outdoorReady=import('./data/outdoor.js').then(m=>{
+ surroundings=scenery(m.lines,m.shapes)
  const lat=m.boundary.map(p=>p[0]),lng=m.boundary.map(p=>p[1])
  // Approx. 20 m to accommodate gate measurements at the map boundary.
  campusScope={south:Math.min(...lat)-.00018,north:Math.max(...lat)+.00018,
@@ -377,6 +428,7 @@ function stopGps(){
  watch=null;locating=false;pos=null;headingTime=0
 }
 function stopLive(){
+ quiet=null;greeted.clear()
  resetPace()
  if((live||usingOSM)&&!record)stopGps()
  live=false;inspected=null;guidance=null;matching=null;track=null;usingOSM=false;spoken='';silence()
@@ -453,7 +505,11 @@ function updateStatus(){
  const safe=good&&!g.pause&&!g.arriving&&!g.uncertain&&canPoint()
  const aligned=safe&&cameraFacing&&Date.now()-headingTime<2500&&Number.isFinite(heading)
  const offset=aligned?(g.bearing-heading+540)%360-180:0
- if(live)accompany(safe&&!spoken&&Date.now()-headingTime<2500&&(!cam||aligned&&Math.abs(offset)<65))
+ if(live){
+  const clear=safe&&!spoken&&Date.now()-headingTime<2500&&Number.isFinite(heading)&&(!cam||aligned&&Math.abs(offset)<65)
+  accompany(clear)
+  noticeScenery(clear&&(!cam||Math.abs(offset)<25))
+ }
  const d=good?Math.round(g.distance):0
  if($('#liveHeading'))$('#liveHeading').textContent=!good?'等待室外定位':g.pause||(
   g.arriving?'请核对入口':g.uncertain?'停步核对现场标志':g.turn?d+' 米后'+g.turn:'沿路前行约 '+d+' 米')
@@ -530,6 +586,7 @@ function ar(){
  native.openAR(guidance.bearing,guidance.distance,place.name)
 }
 function leave(){
+ quiet=null
  resumeGPS=resumeGPS||locating
  silence();stopCamera();stopGps();guidance=null;matching=null
 }

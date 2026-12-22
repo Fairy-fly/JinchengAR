@@ -11,7 +11,7 @@ args=parser.parse_args()
 pairs=[]
 def pose(n):
  return args.source/('0' if n>0 else 'rear/0')/f'{abs(n)}.webp'
-for count,sign,size in [(118,-1,(384,512)),(458,1,(480,640))]:
+for count,sign,size in [(142,-1,(384,512)),(458,1,(480,640))]:
  margins=[]
  for i in range(1,count+1):
   p=pose(i*sign)
