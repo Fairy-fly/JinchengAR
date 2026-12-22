@@ -4,11 +4,11 @@
 
 成都锦城学院非官方导览。输入课表上的「X305」、生活里的「饭卡丢了」，或者直接在微缩校园上点一栋楼。六位花灵陪你看地标、读路书、找下一站。
 
-**[直接打开](https://fairy-fly.github.io/JinchengAR/)　·　[下载安卓 APK](https://github.com/Fairy-fly/JinchengAR/releases/latest/download/JinchengAR.apk)　·　[电脑离线版](https://github.com/Fairy-fly/JinchengAR/releases/latest/download/JinchengAR.html)　·　[40 秒演示](https://github.com/Fairy-fly/JinchengAR/releases/latest/download/demo.mp4)**
+**[直接打开](https://fairy-fly.github.io/JinchengAR/)　·　[下载安卓 APK](https://github.com/Fairy-fly/JinchengAR/releases/latest/download/JinchengAR.apk)　·　[电脑离线版](https://github.com/Fairy-fly/JinchengAR/releases/latest/download/JinchengAR.html)　·　[课堂演示录屏](https://github.com/Fairy-fly/JinchengAR/releases/latest/download/demo.mp4)**
 
 <img src="docs/QR.png" width="184" alt="扫码打开校园导览">
 
-**[0.9.6 手机搜索与沙盘标注](docs/UPDATE-0.9.6.md)**　·　[0.9.5 户外路书和单手操作](docs/UPDATE-0.9.5.md)　·　[0.9.4 入口避让和现场资料预检](docs/UPDATE-0.9.4.md)　·　[98 个地点覆盖清单](docs/COVERAGE.md)　·　[0.9.3 离线路网验签与恢复](docs/UPDATE-0.9.3.md)
+**[0.10.0 花迹寻踪与课堂演示](docs/UPDATE-0.10.0.md)**　·　**[0.9.6 手机搜索与沙盘标注](docs/UPDATE-0.9.6.md)**　·　[0.9.5 户外路书和单手操作](docs/UPDATE-0.9.5.md)　·　[0.9.4 入口避让和现场资料预检](docs/UPDATE-0.9.4.md)　·　[98 个地点覆盖清单](docs/COVERAGE.md)　·　[0.9.3 离线路网验签与恢复](docs/UPDATE-0.9.3.md)
 
 **[0.9.2 花灵同行](docs/UPDATE-0.9.2.md)**　·　[查看转身带路与回望录屏](https://github.com/Fairy-fly/JinchengAR/releases/latest/download/motion.mp4)
 

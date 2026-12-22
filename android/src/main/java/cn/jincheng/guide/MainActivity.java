@@ -27,6 +27,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private int asking,character;
     private final Haptics haptics=new Haptics();
     private String landmark="";
+    private String flight;
     private boolean reduced,vibrate=true;
     private String pendingJson;
     private ValueCallback<Uri[]> fileCallback;
@@ -80,7 +81,7 @@ public final class MainActivity extends Activity implements LocationListener {
                 return false;
             }
             @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){
-                locating=false;guide=null;fix=null;unsubscribe();speech.stop();
+                locating=false;guide=null;flight=null;fix=null;unsubscribe();speech.stop();
             }
             @Override public void onPageFinished(WebView v,String url){
                 send("power","low",power.low);
@@ -173,17 +174,22 @@ public final class MainActivity extends Activity implements LocationListener {
                 reduced=still;vibrate=feedback;
             });
         }
+        @JavascriptInterface public void prepareFlight(String json){
+            runOnUiThread(()->flight=json!=null&&json.length()<=145000?json:null);
+        }
         @JavascriptInterface public void openAR(double bearing,double distance,String label){
 
             runOnUiThread(()->{
                 String cue=landmark;
                 landmark="";
+                String route=flight;
+                flight=null;
                 if(!active||guide!=null||arActive||capture!=null||asking!=0||!Double.isFinite(bearing)||
                    !Double.isFinite(distance)||!canGuide(distance)){
                     error("ar","请先在室外停步，等待精确定位并确认下一点距离足够");return;
                 }
                 guide=new Intent(MainActivity.this,GuideActivity.class).putExtra("bearing",(float)Direction.wrap(bearing))
-                    .putExtra("landmark",cue).putExtra("reduced",reduced).putExtra("haptics",vibrate)
+                    .putExtra("landmark",cue).putExtra("flight",route).putExtra("reduced",reduced).putExtra("haptics",vibrate)
                     .putExtra("distance",(float)distance).putExtra("character",character).putExtra("label",label).putExtra("declination",declination);
                 resolveRequests();
             });

@@ -56,6 +56,26 @@ public class DirectionTest {
             check(GuideMotion.frame(i,true)==42);
             check(GuideMotion.frame(i,false)>=1&&GuideMotion.frame(i,false)<=53);
         }
+        double meter=1.0/111195;
+        Direction.Leg leg=new Direction.Leg(new double[]{0,40*meter,40*meter},
+                new double[]{0,0,30*meter},0,70,0,40);
+        check(leg.turn==1);
+        check(leg.update(0,0,4,1000)==Direction.Leg.GOOD);
+        check(leg.update(0,0,4,1000)==Direction.Leg.WEAK);
+        check(leg.update(0,0,12,2000)==Direction.Leg.WEAK);
+        check(leg.update(2*meter,22*meter,4,2000)==Direction.Leg.WEAK);
+        check(leg.update(32*meter,0,4,2000)==Direction.Leg.WEAK);
+        for(int i=1;i<=16;i++)check(leg.update(2*i*meter,0,4,1000+i*1000)==Direction.Leg.GOOD);
+        check(leg.update(35*meter,0,4,19000)==Direction.Leg.END);
+        for(int i=1;i<=120;i++){
+            int frame=m.glide(i*33,i*.04,0,359,false);
+            check(frame>=14&&frame<=29);
+            check(m.lead>=2&&m.lead<=4);
+        }
+        for(int i=121;i<=220;i++)m.glide(i*33,4.8,0,1,false);
+        check(m.glide(7300,4.8,0,1,false)==41);
+        check(m.glide(7333,4.8,0,1,true)==42);
+        check(m.bank==0&&m.drift==0);
         System.out.println(checks+" direction checks passed");
     }
 }

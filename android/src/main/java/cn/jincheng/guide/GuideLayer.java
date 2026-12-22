@@ -63,9 +63,15 @@ final class GuideLayer extends View {
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(0x58244338);
         c.drawOval(x-h*.155f,y-h*.023f,x+h*.155f,y+h*.023f,paint);
+        if(xy.length>18){
+            y-=xy[17]*h;
+            c.save();
+            c.rotate(xy[18],x,y-h*.48f);
+        }
         // Sprite source includes a small transparent margin below the shoes.
         bounds.set(x-half,y-h*.95f,x+half,y+h*.05f);
         paint.setColor(Color.WHITE);
         c.drawBitmap(image,null,bounds,paint);
+        if(xy.length>18)c.restore();
     }
 }

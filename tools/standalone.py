@@ -6,7 +6,7 @@ w=d/'web'
 read=lambda n:(w/n).read_text(encoding='utf-8-sig')
 data={p.relative_to(w).as_posix():'data:image/'+p.suffix[1:]+';base64,'+base64.b64encode(p.read_bytes()).decode() for p in w.rglob('*') if p.suffix in ('.webp','.png')}
 js=['const assets='+json.dumps(data)]
-for name,deps,keys in [('data/campus.js','',''),('data/outdoor.js','','outdoor,targets,lines,boundary,shapes'),('data/verified.js','','verifiedNetwork'),('map.js','','focus,zoom'),('icons.js','','icon'),('geo.js','','vector,length,tracker,valid,check'),('gpsmap.js','lines,boundary,shapes','paintGPS'),('characters/index.js','','createSpirit'),('app.js','verifiedNetwork,focus,zoom,icon,valid,check,tracker,length,vector,paintGPS','')]:
+for name,deps,keys in [('data/campus.js','',''),('data/outdoor.js','','outdoor,targets,lines,boundary,shapes'),('data/verified.js','','verifiedNetwork'),('map.js','','focus,zoom'),('icons.js','','icon'),('geo.js','','vector,length,tracker,valid,check'),('gpsmap.js','lines,boundary,shapes','paintGPS'),('characters/index.js','','createSpirit'),('journal.js','',''),('landmark.js','',''),('hunt.js','',''),('app.js','verifiedNetwork,focus,zoom,icon,valid,check,tracker,length,vector,paintGPS','')]:
  src=re.sub('^import .*$','',read(name),flags=re.M).replace('export ','')
  src=re.sub('^\\{lines,boundary\\}$','',src,flags=re.M)
  src=src.replace("new URL((n<0?'./rear/':'./')+i+'/'+Math.abs(n)+'.webp',import.meta.url).href","assets['characters/'+(n<0?'rear/':'')+i+'/'+Math.abs(n)+'.webp']")
@@ -17,5 +17,5 @@ for name,deps,keys in [('data/campus.js','',''),('data/outdoor.js','','outdoor,t
  js.append('Object.assign(modules,(({'+deps+'})=>{\n'+src+'\nreturn {'+keys+'}\n})(modules))')
 html=re.sub('<link [^>]*>','',read('index.html')).split('<script')[0].replace('art/day.webp',data['art/day.webp'])
 out=d/'output';out.mkdir(exist_ok=True)
-(out/'JinchengAR.html').write_text(html+'<style>'+read('style.css')+'</style><script>const modules={};\n'+';\n'.join(js).replace('</script','<\\/script')+'</script></body></html>',encoding='utf8')
+(out/'JinchengAR.html').write_text(html+'<style>'+''.join(read(f+'.css') for f in ('style','routes','journal','hunt'))+'</style><script>const modules={};\n'+';\n'.join(js).replace('</script','<\\/script')+'</script></body></html>',encoding='utf8')
 

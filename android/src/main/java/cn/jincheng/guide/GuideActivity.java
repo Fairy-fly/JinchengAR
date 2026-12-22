@@ -2,6 +2,11 @@ package cn.jincheng.guide;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import org.json.JSONObject;
+import org.json.JSONArray;
 import android.graphics.*;
 import android.opengl.GLSurfaceView;
 import android.opengl.Matrix;
@@ -16,8 +21,65 @@ import javax.microedition.khronos.opengles.GL10;
 import static android.opengl.GLES20.*;
 import static android.opengl.GLES11Ext.GL_TEXTURE_EXTERNAL_OES;
 
-/** One short, stationary direction check. Never extrapolate a route beyond the local plane. */
-public final class GuideActivity extends Activity implements GLSurfaceView.Renderer {
+/** Live guidance on one GPS leg. Standalone checks use a stationary ground anchor. */
+public final class GuideActivity extends Activity implements GLSurfaceView.Renderer, LocationListener {
+    private LocationManager locations;
+    private Direction.Leg leg;
+    private volatile long fixAt;
+    private long lastSample;
+    private volatile float course;
+    private long missingSince;
+    private TextView routeTitle;
+    private Plane ground;
+    private void parseRoute(String json) throws Exception{
+        JSONObject packet=new JSONObject(json);
+        JSONArray points=packet.getJSONArray("points");
+        int n=points.length();
+        if(n<2||n>2500)throw new IllegalArgumentException();
+        double[] lat=new double[n],lng=new double[n];
+        for(int i=0;i<n;i++){
+            JSONArray pair=points.getJSONArray(i);
+            lat[i]=pair.getDouble(0);lng[i]=pair.getDouble(1);
+        }
+        leg=new Direction.Leg(lat,lng,packet.getDouble("progress"),packet.getDouble("end"),
+                bearing,getIntent().getFloatExtra("distance",0));
+        locations=getSystemService(LocationManager.class);
+    }
+    private boolean subscribe(){
+        if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return false;
+        boolean ok=false;
+        for(String provider:new String[]{"gps","fused","network"}){
+            try{
+                if(locations.isProviderEnabled(provider)){
+                    locations.requestLocationUpdates(provider,750,0,this);
+                    ok=true;
+                }
+            }catch(RuntimeException ignored){}
+        }
+        return ok;
+    }
+    @Override public void onProviderEnabled(String provider){}
+    @Override public void onProviderDisabled(String provider){fixAt=0;}
+    @Override public void onStatusChanged(String provider,int status,Bundle extras){}
+    @Override public void onLocationChanged(Location l){
+        if(!running||failed||leg==null)return;
+        long t=l.getElapsedRealtimeNanos()/1000000,age=SystemClock.elapsedRealtime()-t;
+        if(t<=lastSample||age<0||age>3000||!l.hasAccuracy()||l.getAccuracy()>10)return;
+        lastSample=t;
+        int state=leg.update(l.getLatitude(),l.getLongitude(),l.getAccuracy(),t);
+        String ahead=leg.turn==2?"折返":leg.turn<0?"左转":leg.turn>0?"右转":"核对地标";
+        if(state==Direction.Leg.END){
+            fail("即将"+ahead+"，请停稳查看地图和现场标志");return;
+        }
+        if(state!=Direction.Leg.GOOD){fixAt=0;return;}
+        course=(float)leg.bearing;
+        fixAt=t;
+        routeTitle.setText("空间领飞 · 约 "+Math.round(leg.remaining)+" 米后"+ahead+
+                (landmark.isEmpty()?"":" · "+landmark));
+    }
+    private boolean freshPosition(long now){
+        return leg==null||(fixAt!=0&&now-fixAt<=3600);
+    }
     private Session session;
     private Compass compass;
     private GLSurfaceView surface;
@@ -49,9 +111,15 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         @Override public void run(){
             if(!running||failed)return;
             long now=SystemClock.elapsedRealtime();
+            if(leg!=null&&stopped){
+                if(!freshPosition(now)||!currentHeading(now)||now-latestGuidance>600){
+                    if(missingSince==0)missingSince=now;
+                    if(now-missingSince>11000){fail("追踪不稳，已暂停领飞，请查看地图");return;}
+                }else missingSince=0;
+            }
             if(now-entered>limit){fail("方向核对已结束，请重新确认位置");return;}
             if(!stopped&&now-entered>10000){fail("请先停稳并重新确认位置");return;}
-            if(now-freshFrame>500||!currentHeading(now)){
+            if(now-freshFrame>500||!currentHeading(now)||!freshPosition(now)){
                 if(firstShown>0)status.setText("正在重新核对位置和朝向");
                 hideGuidance();
             }
@@ -70,12 +138,16 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private void applyPower(boolean low){
         reduced=low||preferStill||!android.animation.ValueAnimator.areAnimatorsEnabled();
-        limit=low?15000:30000;
+        limit=leg==null?(low?15000:30000):(low?60000:300000);
     }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         bearing=getIntent().getFloatExtra("bearing",0);
+        String json=getIntent().getStringExtra("flight");
+        if(json!=null){
+            try{parseRoute(json);}catch(Exception invalid){fail("当前路段无法领飞，请核对地图");return;}
+        }
         compass=new Compass(this,h->{});
         compass.declination=getIntent().getFloatExtra("declination",0);
         FrameLayout root=new FrameLayout(this);
@@ -101,7 +173,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         ribbon.setOrientation(LinearLayout.VERTICAL);
         ribbon.setBackgroundColor(0xed103934);
         ribbon.setPadding(dp(18),dp(16),dp(18),dp(14));
-        TextView title=new TextView(this);
+        TextView title=routeTitle=new TextView(this);
         title.setTextColor(0xffb4f4da);
         title.setTextSize(14);
         title.setMaxLines(2);
@@ -123,7 +195,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         footer.setPadding(dp(14),dp(10),dp(14),dp(14));
         footer.setBackgroundColor(0xe6103934);
         TextView hint=new TextView(this);
-        hint.setText("请自行核对现场标志，收起手机后再走");
+        hint.setText(leg==null?"请自行核对现场标志，收起手机后再走":"留意脚下，切勿盯屏行走 · 路口请停下核对");
         hint.setTextSize(13);
         hint.setTextColor(Color.WHITE);
         hint.setGravity(Gravity.CENTER);
@@ -143,7 +215,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
                 if(vibrate)haptics.cue(v,"stop");
                 hideGuidance();
                 status.setText("原地缓慢转动手机，等待方向稳定");
-            }else if(ready&&running&&!failed&&SystemClock.elapsedRealtime()-latestGuidance<=300&&currentHeading(SystemClock.elapsedRealtime())){
+            }else if(ready&&running&&!failed&&SystemClock.elapsedRealtime()-latestGuidance<=300&&currentHeading(SystemClock.elapsedRealtime())&&freshPosition(SystemClock.elapsedRealtime())){
                 setResult(RESULT_OK,new Intent().putExtra("confirmed",true));
                 finish();
             }else hideGuidance();
@@ -191,6 +263,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
     }
     @Override public void onResume(){
         super.onResume();
+        if(failed)return;
         if(entered!=0){fail("已暂停方向核对，请重新确认位置");return;}
         if(checkSelfPermission(android.Manifest.permission.CAMERA)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
             fail("请先在设置中允许相机权限");return;
@@ -206,6 +279,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
                 config.setFocusMode(Config.FocusMode.AUTO);
                 session.configure(config);
             }
+            if(leg!=null&&!subscribe()){fail("需要精确定位，请查看地图");return;}
             session.resume();
             if(!compass.start()){session.pause();fail("设备缺少方向传感器，请使用地图");return;}
 
@@ -217,6 +291,8 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         }catch(Exception|LinkageError e){fail("无法开启空间跟踪，请使用普通引导");}
     }
     @Override public void onPause(){
+        if(locations!=null)locations.removeUpdates(this);
+        if(power==null){super.onPause();return;}
         power.stop();
         handler.removeCallbacks(watchdog);
         hideGuidance();
@@ -227,7 +303,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         super.onPause();
     }
     @Override public void onDestroy(){
-        layer.close();
+        if(layer!=null)layer.close();
         if(session!=null)session.close();
         super.onDestroy();
     }
@@ -281,7 +357,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
     }
     private void clearAnchor(){
         if(anchor!=null){anchor.detach();anchor=null;}
-        animationStart=0;
+        animationStart=0;ground=null;
     }
     private void waitFor(String text){
         clearAnchor();
@@ -301,16 +377,16 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         runOnUiThread(()->{
             if(!running||failed)return;
             long now=SystemClock.elapsedRealtime();
-            if(now-time>220||!currentHeading(now)||latestGuidance==0){hideGuidance();return;}
+            if(!freshPosition(now)||now-time>220||!currentHeading(now)||latestGuidance==0){hideGuidance();return;}
             if(firstShown==0){
                 firstShown=now;
                 if(vibrate)haptics.cue(layer,"align");
-                status.setText("已对准参考方向，请核对现场标志");
+                status.setText(leg==null?"已对准参考方向，请核对现场标志":"沿当前路段前进 · 注意观察周围");
             }
             if(!ready&&now-firstShown>=900){
                 ready=true;
                 confirm.setEnabled(true);confirm.setAlpha(1);
-                confirm.setText("已核对，返回");
+                confirm.setText(leg==null?"已核对，返回":"结束领飞");
             }
             layer.present(xy,frame,false);
         });
@@ -331,13 +407,14 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
             if(origin==null&&cam.getTrackingState()==TrackingState.TRACKING)origin=cam.getPose();
             waitFor("请先停在安全处，切勿边走边看");return;
         }
+        if(!freshPosition(t)){waitFor("等待精确定位，请停稳核对路段");return;}
         if(cam.getTrackingState()!=TrackingState.TRACKING){
             trackingSince=0;north.reset();motion.reset();
             waitFor("轻轻左右移动手机，扫描有纹理的地面");return;
         }
         Pose eye=cam.getPose();
         if(origin==null)origin=eye;
-        else if(Math.hypot(eye.tx()-origin.tx(),eye.tz()-origin.tz())>1.6){
+        else if(leg==null&&Math.hypot(eye.tx()-origin.tx(),eye.tz()-origin.tz())>1.6){
             fail("位置发生变化，请停下重新定位");return;
         }
         if(trackingSince==0)trackingSince=t;
@@ -350,9 +427,10 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         if(Math.hypot(axis[0],axis[2])<.45||!north.update(sample.timestamp,sample.heading,yaw)||t-trackingSince<650){
             motion.reset();waitFor("请稳住手机，等待方向稳定");return;
         }
-        double target=north.yaw(bearing);
+        double target=north.yaw(leg==null?bearing:course);
         double error=Direction.delta(Math.toDegrees(target),yaw);
-        int state=motion.check(t,eye.tx(),eye.tz(),yaw,error);
+        int state=leg!=null&&anchor!=null&&Math.abs(error)<22?
+                GuideMotion.ALIGN:motion.check(t,eye.tx(),eye.tz(),yaw,error);
         if(state!=GuideMotion.ALIGN){
             if(state==GuideMotion.LEFT||state==GuideMotion.RIGHT){
                 waitFor(Math.abs(error)>160?"请原地缓慢转动镜头，寻找参考方向":
@@ -369,18 +447,36 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
                 if(plane.getTrackingState()==TrackingState.TRACKING&&plane.getSubsumedBy()==null&&
                      plane.getType()==Plane.Type.HORIZONTAL_UPWARD_FACING&&plane.isPoseInPolygon(p)&&
                      drop>.8f&&drop<2.2f&&hit.getDistance()<4&&hit.getDistance()>1.3f){
-                    anchor=hit.createAnchor();break;
+                    anchor=hit.createAnchor();ground=plane;break;
                 }
             }
         }
         if(anchor==null){waitFor("将圆环对准前方约两米的平坦地面");return;}
         if(anchor.getTrackingState()!=TrackingState.TRACKING){waitFor("正在重新识别地面");return;}
         Pose p=anchor.getPose();
+        if(animationStart==0)animationStart=t;
+        long elapsed=t-animationStart;
+        boolean still=reduced;
+        int clip=GuideMotion.frame(elapsed,still);
+        float drift=0;
+        if(leg!=null){
+            int moving=motion.glide(t,eye.tx(),eye.tz(),Math.toDegrees(target),still);
+            target=motion.course();
+            if(elapsed>=GuideMotion.STEP_START)clip=moving;
+            drift=motion.drift;
+            while(ground.getSubsumedBy()!=null)ground=ground.getSubsumedBy();
+            if(ground.getTrackingState()!=TrackingState.TRACKING||eye.ty()-p.ty()<.8||eye.ty()-p.ty()>2.2){
+                waitFor("请停稳，重新扫描路面");return;
+            }
+            float lead=motion.lead;
+            p=Pose.makeTranslation(eye.tx()+lead*(float)Math.sin(target),p.ty(),eye.tz()-lead*(float)Math.cos(target));
+            if(!ground.isPoseInPolygon(p)){waitFor("请停稳，将镜头对准前方平坦路面");return;}
+        }
         float x=(float)Math.sin(target),z=-(float)Math.cos(target);
         cam.getProjectionMatrix(projection,0,.1f,20);
         cam.getViewMatrix(view,0);
         Matrix.multiplyMM(vp,0,projection,0,view,0);
-        float[] xy=new float[17];
+        float[] xy=new float[leg==null?17:19];
         for(int i=0;i<ARROW.length;i+=2){
             float right=ARROW[i],ahead=ARROW[i+1];
             if(!project(p.tx()+ahead*x-right*z,p.ty()+.02f,p.tz()+ahead*z+right*x)||
@@ -389,11 +485,8 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
             }
             xy[i]=point[0];xy[i+1]=point[1];
         }
-        if(animationStart==0)animationStart=t;
-        long elapsed=t-animationStart;
-        boolean still=reduced;
-        float ahead=.05f+.65f*GuideMotion.progress(elapsed,still);
-        float fx=p.tx()+ahead*x,fz=p.tz()+ahead*z;
+        float ahead=leg==null?.05f+.65f*GuideMotion.progress(elapsed,still):.05f+.21f*GuideMotion.progress(elapsed,still);
+        float fx=p.tx()+ahead*x-drift*z,fz=p.tz()+ahead*z+drift*x;
         if(!project(fx,p.ty(),fz)){waitFor("请重新对准前方地面");return;}
         xy[GuideLayer.FOOT_X]=point[0];
         xy[GuideLayer.FOOT_Y]=point[1];
@@ -403,7 +496,8 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         h=Math.min(h,Math.min(xy[GuideLayer.FOOT_X],width-xy[GuideLayer.FOOT_X])*2.45f);
         if(h<height*.08f){waitFor("请重新对准前方地面");return;}
         xy[GuideLayer.HEIGHT]=h;
-        present(xy,GuideMotion.frame(elapsed,still),t);
+        if(leg!=null){xy[17]=motion.lift;xy[18]=motion.bank;}
+        present(xy,clip,t);
     }
 }
 

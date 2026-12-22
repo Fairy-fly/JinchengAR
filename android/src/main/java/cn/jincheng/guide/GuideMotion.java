@@ -7,6 +7,35 @@ final class GuideMotion {
     private long since;
     private double baseX,baseZ,baseYaw;
     private boolean locked;
+    private long sample,travel,blink;
+    private double eyeX,eyeZ,pace,look,azimuth;
+    private boolean gliding;
+    float drift,lift,lead,bank;
+
+    /** Filter AR odometry independently of GPS. Ease out and reverse the glance on restart. */
+    int glide(long t,double x,double z,double heading,boolean reduced){
+        if(sample==0||t-sample>300){
+            sample=t;eyeX=x;eyeZ=z;pace=look=0;travel=blink=0;gliding=false;azimuth=heading;
+        }
+        long dt=Math.max(1,t-sample);
+        double velocity=Math.min(2.2,1000*Math.hypot(x-eyeX,z-eyeZ)/dt);
+        pace+=(velocity-pace)*(1-Math.exp(-dt/360.0));
+        double turn=Direction.delta(heading,azimuth);
+        azimuth=Direction.wrap(azimuth+turn*(1-Math.exp(-dt/240.0)));
+        gliding=pace>(gliding?.22:.42);
+        sample=t;eyeX=x;eyeZ=z;
+        if(gliding)blink=0;else blink+=dt;
+        look=Math.min(1,Math.max(0,look+dt/(blink>600?920.0:-590.0)));
+        if(look==0)travel+=dt;
+        double phase=t*.0028;
+        bank=reduced?0:(float)Math.max(-9,Math.min(9,turn*.5));
+        drift=reduced?0:(float)(.047*Math.sin(phase*.66));
+        lift=reduced?.08f:(float)(.085+.034*Math.sin(phase)+.024*pace);
+        lead=reduced?2.5f:(float)(2.25+.36*pace);
+        if(reduced)return 42;
+        return look>0?30+(int)Math.round(11*look):14+(int)(travel/83%16);
+    }
+    double course(){return Math.toRadians(azimuth);}
 
     void reset(){since=0;locked=false;}
     int check(long time,double x,double z,double yaw,double bearingError){

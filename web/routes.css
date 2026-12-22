@@ -1,0 +1,20 @@
+.route-door,.route-shelf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:10px}
+.route-door button,.route-shelf button{display:flex;align-items:center;justify-content:center;gap:6px;padding:6px 1px;font-size:14px}
+.route-door button{color:#224e46;background:#dfefe5}
+.route-door button:nth-child(2){background:#deedf3;color:#254e62}
+.route-door button:nth-child(3){background:#f6e7d3;color:#784323}
+.route-shelf button{border-radius:32px}
+.route-shelf [data-go=demo]{background:none;color:#86502c;border:1px solid #d9c7a8}
+body[data-mode=home] main section nav{border-top:1px solid var(--line);padding-top:4px;margin-top:9px}
+body[data-mode=home] section nav .short{background:none;font-weight:500;color:var(--sea);padding-inline:5px}
+body[data-mode=home] section nav .short+.short:before{content:'·';margin-right:14px;color:#98774b}
+.route-limit{display:block;width:100%;text-align:left;color:#28586a;background:#e5f2f4;border-radius:12px;margin:6px 0;padding:10px 12px;font-weight:600}
+.route-notes{padding:0;list-style:none;counter-reset:stop}
+.route-notes li{margin:14px 0;display:flex;gap:12px;align-items:baseline}
+.route-notes li:before{counter-increment:stop;content:counter(stop);background:var(--soft);border-radius:50%;flex:none;width:28px;line-height:28px;text-align:center;color:var(--sea);font-weight:700}
+main.camera #sprite.leading{left:var(--aim);right:auto;bottom:calc(var(--panel) + 4px);transform:translateX(-50%) scale(.84);transform-origin:bottom;transition:left .38s ease-out,transform .44s}
+main.camera #compass{top:20%;background:#163f39cf;padding:7px 16px;border-radius:18px;white-space:nowrap}
+main.camera #compass b{line-height:1;font-size:44px}
+@media(max-width:370px){.route-door button,.route-shelf button{gap:3px;font-size:13px}.route-door svg.i,.route-shelf svg.i{width:17px}}
+.large :is(.route-door,.route-shelf) svg{display:none}
+@media(max-height:650px){.route-door,.route-shelf{margin-top:5px}body[data-mode=home] section nav{padding-top:0;margin-top:3px}}
