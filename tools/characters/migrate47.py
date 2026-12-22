@@ -5,7 +5,7 @@ rear (1–78), fly (403–458) and front (1–402), changing the first argument:
     blender -b --factory-startup --python-exit-code 1 -P portrait.py -- render save
     blender -b --factory-startup --python-exit-code 1 -P migrate47.py -- rear
 
-Use --source and --output for custom paths. Existing files under
+Use walk for just the 16-frame gait (54–69). Use --source and --output for custom paths. Existing files under
 render/frames47/{rear/0,0} are preserved unless --replace is supplied.
 Use a new output directory after changing the rig, pose curves or material.
 """
@@ -19,7 +19,7 @@ from mathutils import Vector, Euler, Matrix
 
 render_root = Path(__file__).resolve().parent / "render"
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("phase", choices=("rear", "fly", "front"))
+parser.add_argument("phase", choices=("rear", "walk", "fly", "front"))
 parser.add_argument("--source", type=Path, default=render_root / "Spring-4.7.blend")
 parser.add_argument("--output", type=Path, default=render_root / "frames47")
 parser.add_argument("--replace", action="store_true")
@@ -70,8 +70,47 @@ def flight(t,air):
   delta('Foot'+side,(3+sign*2*sin(t-.93))*air,0,0)
   delta('Curl'+side,air*(6+2.8*sin(t-1)),sign*air*(4+2*sin(t-.76)),0)
   delta('Hem'+side,air*(2+2*sin(t-.64)),sign*air*1.9,0)
+def stride(n):
+ # At 54 the left foot supports the body, at 62 the right.
+ # Linear travel during stance, rounded toe-off and heel strike at +/-4.
+ from math import acos, atan2, hypot, degrees
+ p=(n-54)*pi/8
+ weight=.012*cos(p-.1)
+ drop=.012*sin(p-.15)**2
+ hips=rig.pose.bones['Hips']
+ hips.location=hips.bone.matrix_local.to_3x3().transposed()@Vector((weight,0,-drop))
+ delta('Chest',-2+.9*cos(2*p-.55),1.8*cos(p),-5*sin(p-.2))
+ delta('Head',1.2-.6*cos(2*p-.9),-1.3*cos(p-.26),3.7*sin(p-.38))
+ for side,sign in [('L',1),('R',-1)]:
+  t=((n-54+(0 if sign>0 else 8)+8)%16)-8
+  # Distance and clearance are in rig units. Negative Y is forward.
+  travel=[0,.018,.036,.054,.067,.063,.046,.024,0][abs(t)]*(1 if t>0 else -1)
+  lift=[.016,.009,.004,.001,0,0,0,.001,.006,.019,.031,.038,.036,.026,.016,.009][t+8]
+  roll=[6,0,-6,-5,-1,0,0,0,0,0,0,1,7,19,26,19][t+8]
+  # Solve two links in the sagittal plane from the authored rest offsets.
+  thigh_bone=rig.data.bones['Thigh'+side]
+  shin_bone=rig.data.bones['Shin'+side]
+  u=thigh_bone.tail_local-thigh_bone.head_local
+  v=shin_bone.tail_local-shin_bone.head_local
+  l,h=hypot(u.y,u.z),hypot(v.y,v.z)
+  y=u.y+v.y+travel
+  z=-u.z-v.z-drop-lift
+  bend=acos(max(-1,min(1,(y*y+z*z-l*l-h*h)/(2*l*h))))
+  thigh=atan2(y,z)-atan2(h*sin(bend),l+h*cos(bend))
+  thigh=degrees(thigh-atan2(u.y,-u.z))
+  knee=degrees(bend-atan2(v.y,-v.z)+atan2(u.y,-u.z))
+  bank=degrees(atan2(weight,z))
+  delta('Thigh'+side,thigh,bank,0)
+  delta('Shin'+side,knee,0,0)
+  delta('Foot'+side,roll-thigh-knee,-bank,0)
+  swing=sign*sin(p-.23)
+  delta('UpperArm'+side,-13*swing,-sign*1.7,0)
+  delta('Forearm'+side,-4-3*sin(p-.6)*sign,0,0)
+  delta('Hem'+side,5*sign*sin(p-.46)+2*sin(2*p-.7),2*cos(p-.39),-2*sin(p-.32))
+  delta('Curl'+side,3*sin(p-.53)+2*cos(2*p-.9),4*cos(p-.72),sign*1.8*sin(2*p-.56))
+
 def rear(n):
- # Shared standing anchors at 13, 30, 42, 54, 62, 78.
+ # Shared standing anchors at 13, 30, 42, 78.
  # 1..13 turn, 14..29 fly, 30..41 glance, 42..53 breathe,
  # 54..69 walk and 70..78 settle from flight into standing.
  for bone,matrix in rest:bone.matrix_basis=matrix
@@ -85,24 +124,23 @@ def rear(n):
  fly=(14<=n<=29 or 70<=n<=78)
  a=1 if 14<=n<=29 else 1-smooth((n-70)/8) if n>=70 else 0
  t=2*pi*(n-14)/16 if 14<=n<=29 else 0
- walk=54<=n<=69
- p=2*pi*(n-54)/16 if walk else 0
- w=sin(p); sweep=sin(pi*u)
+ if 54<=n<=69:
+  stride(n)
+  return
+ sweep=sin(pi*u)
  breath=sin(pi*(n-42)/12)**2 if 42<=n<=53 else 0
  hips=rig.pose.bones['Hips']
- hips.location=hips.bone.matrix_local.to_3x3().transposed()@Vector((.009*w,0,-.011*w*w+.005*breath))
- delta('Chest',-4*a,-1.9*w,5*w-14*glance+6*sweep)
- delta('Head',-3*glance,2*glance+1.2*breath,-4*w-24*glance+7*sweep)
+ hips.location=hips.bone.matrix_local.to_3x3().transposed()@Vector((0,0,.005*breath))
+ delta('Chest',-4*a,0,-14*glance+6*sweep)
+ delta('Head',-3*glance,2*glance+1.2*breath,-24*glance+7*sweep)
  for side,sign in [('L',-1),('R',1)]:
-  pulse=sign*w; knee=34*max(0, -sign*cos(p))*sin(p)**2
   bend=46 if sign<0 else 26
-  delta('Thigh'+side,16*pulse-.46*knee-(11 if sign<0 else 19)*a,sign*4*a,sign*3*a)
-  delta('Shin'+side,knee+bend*a,sign*4*a,0)
-  delta('Foot'+side,-16*pulse-.54*knee+12*a,0,sign*3*a)
-  delta('UpperArm'+side,-11*pulse-7*a,sign*4*a,0)
-  delta('Forearm'+side,-3*abs(w),0,0)
-  delta('Hem'+side,4*pulse+2.5*sign*w*w,sign*1.6*breath,2*sweep)
-  delta('Curl'+side,4*w+1.8*sin(2*p),2*breath-3*sweep+3*w*w,sign*4*glance)
+  delta('Thigh'+side,-(11 if sign<0 else 19)*a,sign*4*a,sign*3*a)
+  delta('Shin'+side,bend*a,sign*4*a,0)
+  delta('Foot'+side,12*a,0,sign*3*a)
+  delta('UpperArm'+side,-7*a,sign*4*a,0)
+  delta('Hem'+side,0,sign*1.6*breath,2*sweep)
+  delta('Curl'+side,0,2*breath-3*sweep,sign*4*glance)
  if fly:flight(t,a)
 
 s.frame_set(1)
@@ -111,7 +149,7 @@ s.render.use_file_extension=True
 s.render.threads_mode='FIXED'
 s.render.threads=8
 b.context.preferences.edit.use_global_undo=False
-if args.phase=='rear':
+if args.phase in ('rear','walk'):
  (D/'rear/0').mkdir(parents=True,exist_ok=True)
  s.render.resolution_x=384;s.render.resolution_y=512
  for o in s.objects:
@@ -120,7 +158,7 @@ if args.phase=='rear':
   if k:k.animation_data_clear()
  rest=[(a,a.matrix_basis.copy()) for a in rig.pose.bones]
  # Clear the original clips before keying the orbit and all rear poses.
- s.frame_start=1;s.frame_end=78
+ s.frame_start,s.frame_end=(54,69) if args.phase=='walk' else (1,78)
  s.camera.rotation_mode='QUATERNION'
  for n in range(1,79):
   rear(n)

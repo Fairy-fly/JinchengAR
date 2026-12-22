@@ -12,6 +12,44 @@ final class GuideMotion {
     float centerX,centerZ;
     private boolean gliding,walking,spring;
     private double stride;
+    private long footprintTime;
+    private double anchorDx,anchorDz;
+    float footX,footZ;
+    // Measure the commanded footpoint relative to the AR anchor. Camera sway
+    // and compass drift must not move a planted guide at a standstill.
+    boolean place(long t,float ax,float az,float x,float z,boolean reduced){
+        double dx=x-ax,dz=z-az;
+        if(!Double.isFinite(dx+dz))return false;
+        if(footprintTime==0){
+            anchorDx=dx;anchorDz=dz;
+        }else{
+            double length=Math.hypot(dx-anchorDx,dz-anchorDz);
+            long dt=t-footprintTime;
+            if(dt<0||dt>300||length>1.25)return false;
+            if(gliding && look==0 && length>.012){
+                double distance=Math.min(.0022*dt,(length-.012)*(1-Math.exp(-dt/86.0)));
+                anchorDx+=(dx-anchorDx)*distance/length;
+                anchorDz+=(dz-anchorDz)*distance/length;
+                // At a slow pace match the little model's 34 cm cycle. At normal
+                // human speed limit cadence so it does not turn into a sprint.
+                if(!reduced)stride=(stride+16*Math.min(distance/.34,.00185*dt))%16;
+            }
+        }
+        footprintTime=t;
+        footX=(float)(ax+anchorDx);footZ=(float)(az+anchorDz);
+        return true;
+    }
+    int contactClip(int previous,boolean reduced){
+        return gliding&&look==0&&!reduced?stepClip(stride):previous;
+    }
+    static boolean foreground(int millimetres,float cameraDepth){
+        return millimetres>=100 && millimetres<cameraDepth*1000-180;
+    }
+    static float exposure(float previous,float intensity,long dt){
+        float target=Float.isFinite(intensity)&&intensity>0?
+            Math.max(.69f,Math.min(1.12f,.63f+.44f*(float)Math.sqrt(intensity))):1f;
+        return previous+(target-previous)*(float)(1-Math.exp(-Math.min(300,Math.max(0,dt))/275.));
+    }
     private static final long LAND=600;
     void configure(boolean walk,boolean springModel){
         walking=walk;spring=springModel;reset();
@@ -89,7 +127,6 @@ final class GuideMotion {
             if(reduced)return planted();
             if(look>0)return 30+(int)Math.round(11*look*look*(3-2*look));
             if(gliding){
-                stride=(stride+dt*.016*Math.min(1.55,.43+.57*pace))%16;
                 return stepClip(stride);
             }
             // Complete the current half-step before the turn towards the user.
@@ -106,7 +143,7 @@ final class GuideMotion {
     }
     double course(){return Math.toRadians(azimuth);}
 
-    void reset(){since=sample=0;locked=false;}
+    void reset(){since=sample=footprintTime=0;locked=false;}
     int check(long time,double x,double z,double yaw,double bearingError){
         if(!Double.isFinite(x+z+yaw+bearingError)){reset();return WAIT;}
         if(Math.abs(bearingError)>(locked?23:15)){

@@ -109,3 +109,36 @@ for(let i=0;i<6;i++){
 }
 guide.destroy()
 console.log('Walk cycles, neutral foot transitions, mid-landing reversals and selection across six guides passed')
+
+const spring=createSpirit({append(){}},0)
+spring.setTravelMode('walk')
+const data=canvas.dataset
+let previous=0,stationary=0,looking=false,resumed=false
+for(let k=0;k<720;k++){
+ if(k%48===0)spring.play('lead')
+ run(1)
+ const delta=+data.walkCycles-previous
+ assert(delta>=0&&delta<.025)
+ assert(+data.stridePhase>=0&&+data.stridePhase<1)
+ if(data.glancing==='1' && data.action==='lookBack'){
+  if(looking){assert.equal(delta,0);stationary++}
+  looking=true
+ }
+ if(looking&&delta>0&&data.glancing==='0')resumed=true
+ previous=+data.walkCycles
+}
+assert(stationary>45&&resumed)
+for(let k=0;k<1000&&data.action!=='lookBack';k++){
+ if(k%48===0)spring.play('lead')
+ run(1)
+}
+assert.equal(data.glancing,'1')
+spring.play('bankRight');run(32)
+assert.equal(data.glancing,'0')
+assert.equal(data.action,'walk')
+spring.play('wait');run(60)
+const stopped=data.walkCycles
+run(500)
+assert.equal(data.walkCycles,stopped)
+spring.destroy()
+console.log('Spring checked back, kept her feet planted, resumed and yielded to a turn')

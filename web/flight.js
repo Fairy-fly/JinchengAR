@@ -74,12 +74,110 @@ function scene(canvas){
   sun.addColorStop(0,'#fff8d591');sun.addColorStop(1,'#ffedbc00');g.fillStyle=sun;g.fillRect(0,0,w,h)
  }
 }
+// A short-lived 2D reference for waiting in camera mode. Match against
+// the original patch to avoid cumulative drift. No frames leave the page.
+function surface(video,stage,label){
+ const buffer=document.createElement('canvas'),w=160,r=7
+ const ctx=buffer.getContext('2d',{willReadFrequently:true})
+ let h,ref=null,point=null,last=0,miss=0
+ function status(key,text){
+  stage.dataset.surface=key
+  label.textContent=text
+ }
+ function reset(){
+  point=ref=null;miss=last=0
+  buffer.width=0
+  status('off','')
+ }
+ function read(){
+  if(video.readyState<2||!video.videoWidth||!stage.clientWidth)return
+  const height=Math.round(w*stage.clientHeight/stage.clientWidth)
+  if(height!==h||buffer.width!==w){
+   h=buffer.height=height;buffer.width=w
+   if(ref){lost();return}
+  }
+  const s=Math.max(w/video.videoWidth,h/video.videoHeight)
+  const dw=s*video.videoWidth,dh=s*video.videoHeight
+  ctx.drawImage(video,(w-dw)/2,(h-dh)/2,dw,dh)
+  const rgba=ctx.getImageData(0,0,w,h).data,gray=new Uint8Array(w*h)
+  for(let i=0;i<gray.length;i++)gray[i]=(rgba[4*i]+2*rgba[4*i+1]+rgba[4*i+2])>>2
+  return gray
+ }
+ function lost(){
+  ref=null
+  status('lost','跟踪中断 · 重新点选地面')
+ }
+ function place(x,y){
+  reset()
+  const data=read()
+  if(!data||x<.2||x>.8||y<.59||y>.91){
+   status('retry','请点画面下方中间的地面');return
+  }
+  const u=Math.round(w*x),v=Math.round(h*y),values=[]
+  let mean=0,energy=0
+  for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){
+   const a=data[(v+j)*w+u+i];values.push(a);mean+=a
+  }
+  mean/=values.length
+  for(let i=0;i<values.length;i++){values[i]-=mean;energy+=values[i]**2}
+  if(energy<values.length*36){status('retry','请选择有纹理的路面');return}
+  ref={values,energy,u,v};point={x,y}
+  status('locked','地面跟随 · 继续即解除')
+ }
+ function update(t){
+  if(!ref||t-last<.065)return point
+  last=t
+  const data=read()
+  if(!data||!ref)return point
+  const {u,v,energy,values}=ref
+  let best=-1,bx=u,by=v
+  const scores=[]
+  for(let y=v-9;y<=v+9;y++)for(let x=u-9;x<=u+9;x++){
+   if(x<r||x>=w-r||y<r||y>=h-r)continue
+   let sum=0,sq=0,dot=0,k=0
+   for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){
+    const a=data[(y+j)*w+x+i]
+    sum+=a;sq+=a*a;dot+=a*values[k++]
+   }
+   const score=dot/Math.sqrt(energy*Math.max(1,sq-sum*sum/values.length))
+   scores.push([x,y,score])
+   if(score>best){best=score;bx=x;by=y}
+  }
+  const ambiguous=scores.some(([x,y,s])=>Math.hypot(x-bx,y-by)>4&&s>best-.035)
+  if(best<.74||ambiguous||bx/w<.15||bx/w>.85||by/h<.55||by/h>.94){
+   if(++miss>=4)lost()
+  }else{
+   miss=0;ref.u=bx;ref.v=by;point={x:bx/w,y:by/h}
+  }
+  return point
+ }
+ return {update,place,reset}
+}
 window.flightStudio=(host,guide)=>{
  const find=s=>host.querySelector(s),stage=find('.fstage'),actor=find('.fpilot'),video=find('video'),panel=find('.fstatus')
  const bg=find('.froad'),draw=scene(bg),names=['春知意','夏日花涧','秋叶漫舞','冬雪灵','时见','星眠']
  let who=window.currentGuide(),paused=false,turn=0,until=0,last=0,dist=0,side=0,pace=0,t=0,raf,clip='',refresh=0,stream,token=0,disposed=false,recall=0,prev=0
  const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches||document.body.classList.contains('still')
  const shadow=find('.fshadow'),canvas=find('.fpilot canvas')
+ const pin=document.createElement('button')
+ pin.className='fpin';pin.hidden=true;stage.append(pin)
+ const tracker=surface(video,stage,pin)
+ function unpin(){
+  tracker.reset()
+  pin.textContent='点地停留'
+ }
+ pin.onclick=()=>{
+  if(stage.dataset.surface==='aim'){unpin();return}
+  unpin();stage.dataset.surface='aim';pin.textContent='点选下方路面 · 取消'
+ }
+ stage.addEventListener('click',e=>{
+  if(!stream||stage.dataset.surface!=='aim'||pin.contains(e.target))return
+  const rect=stage.getBoundingClientRect()
+  tracker.place((e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height)
+  if(stage.dataset.surface==='locked'){
+   paused=true;turn=recall=0;toggle()
+  }
+ })
  const light=document.createElement('canvas')
  light.width=12;light.height=8
  const meter=light.getContext('2d',{willReadFrequently:true})
@@ -111,6 +209,7 @@ window.flightStudio=(host,guide)=>{
    find('.fwho').textContent=names[who]+'  ⇄';guide.setCharacter(who);guide.setTravelMode(travel);clip=''
  }
  function off(){
+   unpin();pin.hidden=true
    lux=1;actor.style.filter='';meter.clearRect(0,0,12,8);token++;stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;video.hidden=true;bg.hidden=false
    find('.fcam').textContent='打开相机';find('.ftype').textContent='模拟街景 · 路线演示'
  }
@@ -123,6 +222,7 @@ window.flightStudio=(host,guide)=>{
     stream=src;video.srcObject=src;video.hidden=false;await video.play()
     if(v!==token)return
     bg.hidden=true;find('.fcam').textContent='换回街景';find('.ftype').textContent='实时相机 · 路线模拟'
+    unpin();pin.hidden=false
     src.getVideoTracks()[0].onended=()=>{if(v===token)off()}
    }catch{if(v===token){off();find('.ftype').textContent='相机不可用 · 已用模拟街景'}}
  }
@@ -130,12 +230,15 @@ window.flightStudio=(host,guide)=>{
  document.addEventListener('visibilitychange',visibility)
  find('.fcam').onclick=camera
  find('.fwho').onclick=()=>{who=(who+1)%6;character()}
- find('.fstop').onclick=()=>{paused=!paused;turn=0;recall=0;find('.fstop').textContent=paused?(walk?'继续步行':'继续领飞'):'停下等我'}
+ find('.fstop').onclick=()=>{unpin();paused=!paused;turn=0;recall=0;toggle()}
  for(const dir of [-1,1])find(dir<0?'.fl':'.fr').onclick=()=>{
-  turn=dir;until=t+2.5;paused=false;recall=0;find('.fstop').textContent='停下等我'
+  unpin();turn=dir;until=t+2.5;paused=false;recall=0;find('.fstop').textContent='停下等我'
  }
- actor.onclick=()=>{recall=t+2.6;turn=0;clip=''}
+ actor.onclick=()=>{if(stage.dataset.surface!=='aim'){recall=t+2.6;turn=0;clip=''}}
  actor.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();actor.click()}}
+ // Sole row of the lower boot in each Spring walk frame, on a 512px canvas.
+ const soles=[477,475,478,478,478,478,479,479,476,474,478,478,478,478,482,482]
+ let previous=0,anchorX=.5,anchorY=.81,anchorScale=1,atRest=false
  function tick(now){
    if(disposed)return
    raf=requestAnimationFrame(tick)
@@ -150,23 +253,40 @@ window.flightStudio=(host,guide)=>{
     guide.play(mode);clip=mode;refresh=t+.8
     panel.textContent=near?'我在这里':paused?'停下等你':(turn<0?'↰  向左':turn>0?'↱  向右':'↑  直行')+(walk?' · 步行':' · 飞行')
    }
-   pace+=((run?1:0)-pace)*(1-Math.exp(-dt*3.4))
-   side+=(turn-side)*(1-Math.exp(-dt*3))
+   const glance=canvas.dataset.glancing==='1'&&run&&!turn
+   if(glance)panel.textContent='回头等你'
+   else if(atRest)clip=''
+   atRest=glance
+   pace+=((run&&!glance?1:0)-pace)*(1-Math.exp(-dt*3.4))
    const contact=Number(canvas?.dataset.ground??(walk?1:0))
    ground+=(contact-ground)*(1-Math.exp(-dt*18))
-   if(!slow)dist+=dt*pace*(1.65-.58*ground)
+   const cycles=Number(canvas.dataset.walkCycles)||0
+   const stride=Math.max(0,Math.min(.12,cycles-previous))
+   previous=cycles
+   // Pan on moving steps only. A planted foot stays put during a pause.
+   const pan=ground*stride*3.9+(1-ground)*dt*3
+   side+=(turn-side)*(1-Math.exp(-pan))
+   if(!slow)dist+=stride*ground*foot*4.04+dt*pace*1.65*(1-ground)
    if(!stream)draw(side*.16,dist)
    else if(t>sample){sample=t+.25;ambient()}
-   const scale=1.05-.25*pace
-   const x=50+side*(17-ground*8)
-   const floor=.81-.034*pace
+   const point=stream&&tracker.update(t)
+   const depth=point?Math.max(.63,Math.min(1.12,(point.y-.43)/.38)):1
+   const ease=1-Math.exp(-dt*(point?19:8))
+   anchorX+=((point?point.x:.5+side*(.17-ground*.08))-anchorX)*ease
+   anchorY+=((point?point.y:.81-.034*pace)-anchorY)*ease
+   anchorScale+=((point?depth:1.05-.25*pace)-anchorScale)*ease
+   const scale=anchorScale,x=100*anchorX,floor=anchorY
    const altitude=(1-ground)*(.102+(slow?0:.007*Math.sin(2.3*t)))
-   const y=100*(floor-foot*scale-altitude)
+   const phase=-Number(canvas.dataset.frame)-54
+   const stepping=!who&&phase>=0&&phase<16
+   const sole=stepping?(soles[phase]/512-.5)/.433:1
+   const y=100*(floor-foot*scale*sole-altitude)
    actor.style.left=x+'%';actor.style.top=y+'%'
    actor.style.transform='translate(-50%,-50%) scale('+scale+')'
    shadow.style.top=(100*floor)+'%'
+   shadow.style.marginLeft=stepping?(-Math.cos(phase*Math.PI/8)*foot*scale*stage.clientHeight*.063)+'px':'0'
    shadow.style.opacity=.54+ground*.45
-   shadow.style.width=(32-ground*10)+'%'
+   shadow.style.width=((32-ground*10)*scale)+'%'
    shadow.style.height=(4.8-ground*2.1)+'%'
    stage.style.setProperty('--fx',x+'%')
    stage.style.setProperty('--gap',(dist%1)*16+'px')

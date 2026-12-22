@@ -16,14 +16,26 @@ final class GuideLayer extends View {
     private float[] xy;
     private int frame;
     private boolean aiming;
+    private Path occlusion;
+    private final boolean spring;
+    // 512px source alpha bounds. Use the decoded pose, which can be one
+    // frame behind the request on a cold asset cache.
+    private static final int[] CONTACT={477,475,478,478,478,478,479,479,476,474,478,478,478,478,482,482};
+    private int lastGain=-1;
+    private ColorFilter tint;
     GuideLayer(Context context,int index,boolean reduced){
         super(context);
+        spring=index==0;
         density=getResources().getDisplayMetrics().density;
         boolean low=context.getSystemService(ActivityManager.class).isLowRamDevice();
         frames=new SpiritFrames(this,index,low||reduced);
         frames.frame(reduced?42:1);
     }
     void present(float[] xy,int frame,boolean aiming){
+        present(xy,frame,aiming,null);
+    }
+    void present(float[] xy,int frame,boolean aiming,Path occlusion){
+        this.occlusion=occlusion;
         this.xy=xy;this.frame=frame;this.aiming=aiming;
         invalidate();
     }
@@ -65,18 +77,35 @@ final class GuideLayer extends View {
         float flight=xy.length>18?xy[17]:0;
         boolean walking=xy.length>19&&xy[19]==1;
         float radius=h*((walking?.112f:.15f)+.18f*flight);
-        paint.setColor(Color.argb((int)(88-235*flight),36,67,56));
-        c.drawOval(x-radius,y-radius*.14f,x+radius,y+radius*.14f,paint);
+        if(occlusion!=null){c.save();c.clipOutPath(occlusion);}
+        for(int i=4;i>0;i--){
+            float r=radius*(.45f+i*.22f);
+            paint.setColor(Color.argb((int)(25-72*flight),26,40,37));
+            c.drawOval(x-r,y-r*.16f,x+r,y+r*.16f,paint);
+        }
         if(xy.length>18){
             y-=xy[17]*h;
             c.save();
             c.rotate(xy[18],x,walking?y:y-h*.48f);
         }
         // Sprite source includes a small transparent margin below the shoes.
-        float sole=walking&&frame>=54?.93f:.95f;
+        int shown=frames.displayedPose();
+        float sole=spring?.9375f:.95f;
+        if(spring&&shown>=54&&shown<70)sole=CONTACT[shown-54]/512f;
         bounds.set(x-half,y-h*sole,x+half,y+h*(1-sole));
         paint.setColor(Color.WHITE);
+        int gain=Math.round(xy[20]*64);
+        if(gain!=lastGain){
+            float value=gain/64f;
+            ColorMatrix matrix=new ColorMatrix();
+            matrix.setScale(value,value,value,1);
+            tint=new ColorMatrixColorFilter(matrix);
+            lastGain=gain;
+        }
+        paint.setColorFilter(tint);
         c.drawBitmap(image,null,bounds,paint);
+        paint.setColorFilter(null);
         if(xy.length>18)c.restore();
+        if(occlusion!=null)c.restore();
     }
 }

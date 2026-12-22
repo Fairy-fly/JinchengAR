@@ -132,6 +132,45 @@ public class DirectionTest {
                 check(walk.descent(1300,false)==.5f);
             }
         }
+        for(int period:new int[]{16,33,65}){
+            GuideMotion feet=new GuideMotion();
+            feet.configure(true,true);
+            long t=1000;
+            for(int i=0;i<90;i++,t+=period){
+                float wobble=i%2==0?0:.007f;
+                feet.glide(t,wobble,0,0,false);
+                check(feet.place(t,0,0,wobble,-2.3f,false));
+                check(feet.footX==0&&feet.footZ==-2.3f);
+            }
+            // World-map refinement translates both camera and anchor together.
+            check(feet.place(t,.1f,.05f,.1f,-2.25f,false));
+            check(Math.abs(feet.footX-.1)<.0001&&Math.abs(feet.footZ+2.25)<.0001);
+            int clips=0;
+            float last=feet.footZ;
+            long start=t;
+            for(t+=period;t<start+4400;t+=period){
+                float z=.05f-(t-start)*.001f;
+                int raw=feet.glide(t,.1f,z,0,false);
+                check(feet.place(t,.1f,.05f,.1f,z-2.3f,false));
+                int clip=feet.contactClip(raw,false);
+                if(clip>=54&&clip<70)clips|=1<<(clip-54);
+                check(feet.footZ<=last+.0001&&last-feet.footZ<=.00221*period);
+                last=feet.footZ;
+            }
+            check(Integer.bitCount(clips)>=10);
+            check(!feet.place(t,0,0,20,0,false));
+            check(!feet.place(t,0,0,Float.NaN,0,false));
+            check(!feet.place(t+500,0,0,0,last,false));
+            feet.reset();
+            check(feet.place(t+600,0,0,20,0,false)&&feet.footX==20);
+        }
+        check(GuideMotion.foreground(1000,2));
+        check(!GuideMotion.foreground(0,2)&&!GuideMotion.foreground(1900,2));
+        check(!GuideMotion.foreground(2500,2)&&!GuideMotion.foreground(1000,Float.NaN));
+        float dark=GuideMotion.exposure(1,.02f,100);
+        check(dark<1&&dark>.7f);
+        check(GuideMotion.exposure(dark,Float.NaN,33)>dark);
+        check(GuideMotion.exposure(1,15f,2000)<=1.12f);
         System.out.println(checks+" direction checks passed");
     }
 }

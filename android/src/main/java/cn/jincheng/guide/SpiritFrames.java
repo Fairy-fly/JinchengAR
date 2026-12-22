@@ -20,6 +20,8 @@ final class SpiritFrames {
     private boolean busy,missing;
     private volatile boolean closed;
     private Bitmap current;
+    private int currentPose;
+    int displayedPose(){return currentPose;}
     private final boolean small;
 
     SpiritFrames(View target,int character,boolean small){
@@ -46,7 +48,7 @@ final class SpiritFrames {
     Bitmap frame(int n){
         if(closed||missing)return current;
         Bitmap found=cache.get(n);
-        if(found!=null){current=found;return current;}
+        if(found!=null){current=found;currentPose=n;return current;}
         if(busy)return current;
         busy=true;
         decode.post(()->{
@@ -67,6 +69,7 @@ final class SpiritFrames {
                 busy=false;
                 if(image!=null){
                     current=image;
+                    currentPose=freeze?0:n;
                     cache.put(n,image);
                     target.invalidate();
                 }
