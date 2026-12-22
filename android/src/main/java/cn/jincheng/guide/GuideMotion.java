@@ -14,7 +14,12 @@ final class GuideMotion {
     private double stride,spacing,footSpeed;
     private double greeting,nod;
     static final int QUIET=0, WAVE=1, INTRODUCE=2;
+    private static final int SETTLE=3;
+    private static final long LONG_PAUSE=19000;
+    private long stableRest,nextSettle;
+    private boolean shifted;
     private int invitation;
+    private int gestureLength(){return invitation==SETTLE?32:invitation==INTRODUCE?24:28;}
     private long nextInvitation;
     private boolean introduced,closing;
     static int invitationFor(boolean landmark,int turn,double remaining,float accuracy){
@@ -68,7 +73,7 @@ final class GuideMotion {
     }
     private static final long LAND=600;
     void configure(boolean walk,boolean springModel){
-        introduced=false;nextInvitation=0;
+        introduced=false;nextInvitation=nextSettle=0;
         walking=walk;spring=springModel;reset();
     }
     // The spring model has a separate shoe-contact cycle. Other spirits
@@ -107,9 +112,12 @@ final class GuideMotion {
         return glide(t,x,z,heading,reduced,WAVE);
     }
     int glide(long t,double x,double z,double heading,boolean reduced,int cue){
+        return glide(t,x,z,heading,reduced,cue,true);
+    }
+    int glide(long t,double x,double z,double heading,boolean reduced,int cue,boolean straight){
         if(sample==0||t<=sample||t-sample>300){
             velocitySample=sample=t;eyeX=x;eyeZ=z;pace=look=velocity=roll=0;
-            stride=travel=blink=0;gliding=false;azimuth=heading;
+            stride=travel=blink=0;gliding=shifted=false;stableRest=0;azimuth=heading;
             spacing=2.25;footSpeed=greeting=nod=0;hasWalked=false;
             centerX=(float)x;centerZ=(float)z;
         }
@@ -119,6 +127,7 @@ final class GuideMotion {
             double scale=1000.0/(t-velocitySample);
             double vx=(x-eyeX)*scale,vz=(z-eyeZ)*scale;
             double speed=Math.hypot(vx,vz);
+            shifted=speed>=.14;
             double forward=vx*Math.sin(course())-vz*Math.cos(course());
             velocity=speed<.14||forward<-.12?0:Math.min(2.2,speed);
             velocitySample=t;eyeX=x;eyeZ=z;
@@ -135,8 +144,17 @@ final class GuideMotion {
         if(gliding)blink=0;else blink+=dt;
         // Let the heel settle before turning. Brief pauses do not cause
         // repeated checks; on a long wait relax and glance again.
-        long restPhase=blink%7650;
+        // One quiet second glance on long stops, never a looping performance.
+        // Raw motion catches backwards steps that the forward pace rejects.
+        boolean calm=spring&&hasWalked&&!reduced&&!gliding&&!shifted&&straight&&
+            Math.abs(turn)<5&&cue!=QUIET;
+        stableRest=calm?stableRest+dt:0;
+        long restPhase=spring?blink:blink%7650;
         boolean checking=restPhase>=580&&restPhase<3850;
+        if(spring&&blink>=LONG_PAUSE){
+            checking=blink>=LONG_PAUSE+580&&blink<LONG_PAUSE+3850&&stableRest>=12000&&
+                (t>=nextSettle||greeting>0);
+        }
         double duration=checking?840:gliding?-(470-Math.min(165,pace*140)):-830;
         if(gliding)hasWalked=true;
         // One invitation per stop. Never wave on first acquiring the ground.
@@ -149,25 +167,33 @@ final class GuideMotion {
                 nextInvitation=t+45000;
                 closing=false;
                 greeting=1;
+            }else if(blink>=LONG_PAUSE+1510&&blink<LONG_PAUSE+1850&&
+                    stableRest>=12000&&t>=nextSettle&&greeting==0&&nod==0){
+                invitation=SETTLE;
+                nextSettle=t+90000;
+                nextInvitation=Math.max(nextInvitation,t+15000);
+                closing=false;
+                greeting=1;
             }else if(greeting>0){
-                // Both clips start and end at pose 41. On interruption take
+                // All clips start and end at pose 41. On interruption take
                 // the shorter path back, even if the signal recovers mid-exit.
-                int end=invitation==INTRODUCE?25:29;
-                closing|=gliding||velocity>.2||cue==QUIET||blink>=3800||
+                int end=gestureLength()+1;
+                closing|=gliding||velocity>.2||cue==QUIET||
+                    (invitation==SETTLE?!calm:blink>=3800)||
                     (invitation==INTRODUCE&&cue!=INTRODUCE);
                 greeting+=dt*(closing?(greeting<end*.45?-.066:.077):.014);
                 if(greeting<=0||greeting>=end)greeting=0;
             }
             if(greeting>0){
-                boolean scene=invitation==INTRODUCE;
-                reaction=(scene?118:78)+Math.max(1,Math.min(scene?24:28,(int)Math.round(greeting)));
+                int start=invitation==SETTLE?143:invitation==INTRODUCE?119:79;
+                reaction=start-1+Math.max(1,Math.min(gestureLength(),(int)Math.round(greeting)));
             }else if((gliding||nod>0)&&cue!=QUIET){
                 nod+=dt*(.023+.026*pace);
                 if(nod<13)reaction=106+Math.max(1,Math.min(12,(int)Math.round(nod)));
             }
         }
         if(reaction==0)look=Math.min(1,Math.max(0,look+dt/duration));
-        if(look<1){greeting=nod=0;}
+        if(look<1||reduced){greeting=nod=0;}
         if(look==0)travel+=dt*(.76+.24*pace);
         double phase=t*.0028;
         double lean=Math.max(-8,Math.min(8,turn*.54))+.85*Math.sin(phase*.66);

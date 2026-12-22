@@ -505,7 +505,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         float drift=0;
         if(leg!=null){
             int cue=Math.abs(error)<=12&&fixAt!=0&&t-fixAt<=2400?invitation:GuideMotion.QUIET;
-            int moving=motion.glide(t,trace.x,trace.z,Math.toDegrees(target),still,cue);
+            int moving=motion.glide(t,trace.x,trace.z,Math.toDegrees(target),still,cue,leg.turn==0);
             target=motion.course();
             clip=motion.projectedClip(elapsed,still,moving);
             drift=motion.drift;

@@ -78,6 +78,7 @@ function accompany(safe){
  if(!measured&&delta<1.6&&elapsed<3.5)return
  const speed=measured?pos.speed:delta<1.6?0:delta/elapsed
  if(speed>=.32&&speed<3.6&&delta>=-1){
+  if(!marker.moving){marker.departure=marker.at;marker.tidied=false}
   marker.rest=0
   marker.pace=marker.moving?.45*marker.pace+.55*speed:speed
   marker.moving=true
@@ -85,7 +86,10 @@ function accompany(safe){
   $('#sprite').style.setProperty('--pace-scale',(2.14/(2.25+Math.min(.46,.31*marker.pace))).toFixed(3))
   play('lead')
  }else if((marker.rest=(marker.rest||0)+elapsed)>=1.2||speed>=3.6){
-  if(marker.moving){spirit?.setPace(0);play('check')}
+  if(marker.moving){
+   marker.walked=at-marker.departure
+   spirit?.setPace(0);play('check')
+  }
   marker.moving=false
  }
  marker.time=now;marker.at=at
@@ -301,7 +305,7 @@ function more(){
  (place?btn('common','设为常用起点 · '+place.name,'item')+btn('detail','查看目的地','item')+btn('report','纠错或反馈道路封闭','item')+btn('home','结束并回到首页','item'):'')+
  (low?'<p>正在省电，花灵动作已暂停。</p>':'')+'<h3>偏好</h3><p>常用起点　'+P[cfg.origin].name+'</p>'+row(...themes.map((t,i)=>btn('theme',t,cfg.theme===i?'primary':'',i)))+
  [['large','放大路书文字'],['contrast','高对比路书'],['lefty','左手操作'],['still','减少动态效果'],['haptics','路口振动提醒（设备支持时）'],['sound','语音播报（需系统语音支持）']].map(([k,t])=>`<label class="item"><span class="grow">${t}</span><input type="checkbox" data-setting="${k}" ${cfg[k]?'checked':''}></label>`).join('')+
- (location.protocol!=='file:'?btn('field','实地核验与试走记录','item'):'')+btn('install','安装与离线使用','item')+btn('packages','入口与通行资料','item')+btn('survey',record?(locating?'正在记录 · 点击查看':'记录暂停 · 点击继续'):'定位与实走轨迹','item')+btn('reports','本地反馈 · '+cfg.reports.length,'item')+btn('help','使用帮助与权限','item')+'<p>AR 锦城引路　0.16.0 · 非官方校园导览<br>© OpenStreetMap contributors · ODbL<br>https://www.openstreetmap.org/copyright<br>沙盘依据校园资料制作，未完成实地标定。</p>')
+ (location.protocol!=='file:'?btn('field','实地核验与试走记录','item'):'')+btn('install','安装与离线使用','item')+btn('packages','入口与通行资料','item')+btn('survey',record?(locating?'正在记录 · 点击查看':'记录暂停 · 点击继续'):'定位与实走轨迹','item')+btn('reports','本地反馈 · '+cfg.reports.length,'item')+btn('help','使用帮助与权限','item')+'<p>AR 锦城引路　0.17.0 · 非官方校园导览<br>© OpenStreetMap contributors · ODbL<br>https://www.openstreetmap.org/copyright<br>沙盘依据校园资料制作，未完成实地标定。</p>')
 }
 function help(){
  show('使用帮助',`<h3>先选地点，再选起点</h3><p>双指缩放、拖动沙盘，或按课程代码搜索。地点页可收藏或查看建筑说明。在路线页点击起点即可更换。行走时按路口手动翻步，走错时从附近地标重新规划。</p>
@@ -341,13 +345,23 @@ const greeted=new Set()
 function noticeScenery(clear){
  // One silent acknowledgement, only after a continuous stretch of easy walking.
  if(!clear||!surroundings||!spirit||cfg.still||low||dialog.open||document.hidden||
-    !marker?.moving||marker.rest||marker.pace>2.1||pos.accuracy>9||Date.now()-pos.time>3200||
+    !marker||pos.accuracy>9||Date.now()-pos.time>3200||
     guidance.distance<37||guidance.remaining<48||pos.time-lastGreeting<90000||
     (inspected&&length(inspected.points.slice(0,inspected.steps[step].index+1))-guidance.progress<30)){
   quiet=null;return
  }
  if(quiet?.time===pos.time)return
  if(surroundings.junctions.some(j=>vector(pos,j).distance<16+pos.accuracy)){quiet=null;return}
+ if(!marker.moving){
+  quiet=null
+  // A single quiet beat after a walk. Do not queue a missed gesture.
+  if(!cfg.who&&!marker.tidied&&marker.walked>=5&&marker.rest>=16&&marker.rest<=23&&
+     pos.accuracy<=7&&Number.isFinite(pos.speed)&&pos.speed>=0&&pos.speed<.25){
+   marker.tidied=true;lastGreeting=pos.time;play('skirt')
+  }
+  return
+ }
+ if(marker.rest||marker.pace>2.1){quiet=null;return}
  if(!quiet||pos.time-quiet.time>3500||quiet.step!==step){
   quiet={time:pos.time,since:pos.time,at:guidance.progress,step};return
  }

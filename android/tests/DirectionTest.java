@@ -222,6 +222,38 @@ public class DirectionTest {
                 if(cut==0)check(peak==142);
             }
         }
+        for(boolean walk:new boolean[]{false,true})for(int dt:new int[]{16,33,65}){
+            for(String trial:new String[]{"complete","turn","weak","restart","still","other","cold","reverse","bend"}){
+                GuideMotion guide=new GuideMotion();
+                guide.configure(walk,!trial.equals("other"));
+                double z=0;
+                int first=0,last=0,peak=0,previous=0;
+                final int cut=24500;
+                for(int t=dt;t<55000;t+=dt){
+                    if(t<2300&&!trial.equals("cold")||t>=cut&&t<cut+2400&&trial.equals("restart"))z-=dt*.001;
+                    if(t>=18000&&t<19000&&trial.equals("reverse"))z+=dt*.0005;
+                    boolean straight=!trial.equals("bend")&&!(trial.equals("turn")&&t>=cut&&t<cut+200);
+                    int cue=trial.equals("weak")&&t>=cut?GuideMotion.QUIET:GuideMotion.WAVE;
+                    int clip=guide.glide(t,0,z,0,trial.equals("still"),cue,straight);
+                    if(clip>=143){
+                        check(t>22000&&t<27000&&clip<=174);
+                        if(first==0){
+                            check(previous==41&&clip==143);
+                            first=t;
+                        }else check(t-last==dt);
+                        peak=Math.max(peak,clip);
+                        last=t;
+                    }
+                    previous=clip;
+                }
+                switch(trial){
+                    case "complete":check(peak==174&&last-first>=2200&&last-first<=2300);break;
+                    case "restart":check(first>0&&last<cut+600);break;
+                    case "weak":case "turn":check(first>0&&last<cut+300);break;
+                    default:check(first==0);
+                }
+            }
+        }
         check(GuideMotion.foreground(1000,2));
         check(!GuideMotion.foreground(0,2)&&!GuideMotion.foreground(1900,2));
         check(!GuideMotion.foreground(2500,2)&&!GuideMotion.foreground(1000,Float.NaN));

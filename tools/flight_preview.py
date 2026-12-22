@@ -11,7 +11,7 @@ with sync_playwright() as pw:
   p=b.new_page(**opts)
   errors=[]
   p.on('pageerror',lambda e: errors.append(str(e)))
-  p.set_default_timeout(10000)
+  p.set_default_timeout(30000)
   p.goto((root/'output/JinchengAR.html').as_uri() if 'file' in sys.argv else url,timeout=90000)
   def click(s):p.locator(s).first.click()
   def shot(name,delay=1200):
@@ -26,7 +26,27 @@ with sync_playwright() as pw:
    p.wait_for_function('([a,b])=>{const n=-Number(document.querySelector(".fpilot canvas")?.dataset.frame);return a<=n&&n<=b}',arg=[start,end])
   wait_cycle(14,29)
   shot('lead',1450)
+  def hem():
+   click('.fskirt')
+   wait_cycle(144,149)
+   assert p.locator('.fpilot canvas').get_attribute('data-tidying')=='1'
+   return p.locator('.fpilot canvas').get_attribute('data-walk-cycles')
+  if chrome:print('hem',p.evaluate('performance.now()'),flush=True)
+  planted=hem()
+  wait_cycle(156,162)
+  if chrome:p.screenshot(path=dest/'spring-skirt.png')
+  wait_cycle(168,174)
+  p.wait_for_selector('.fpilot canvas[data-tidying="0"]')
+  assert p.locator('.fpilot canvas').get_attribute('data-walk-cycles')==planted
+  shot('rest',1100)
+  click('.fstop')
+  wait_cycle(14,29)
+  shot('rise',1050)
+  hem()
+  wait_cycle(155,162)
   click('.fl');shot('turn',880)
+  assert '向左' in p.locator('.fstatus').inner_text()
+  assert p.locator('.fpilot canvas').get_attribute('data-tidying')=='0'
   click('#hunt [data-travel=walk]')
   wait_cycle(54,69)
   def cycles():
@@ -89,6 +109,7 @@ with sync_playwright() as pw:
   assert p.locator('.fstage').get_attribute('data-motion')=='recall'
   if chrome:print('end_spring',p.evaluate('performance.now()'),flush=True)
   click('.fwho');shot('summer',1700)
+  assert not p.locator('.fskirt').is_visible()
   for i in range(5):
    click('.fwho');p.wait_for_timeout(900 if chrome else 100)
   shot('end',1300)

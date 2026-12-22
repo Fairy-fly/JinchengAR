@@ -52,3 +52,21 @@ assert.equal(actions.length,1)
 pass(240);pass(370)
 assert.deepEqual(actions,['introduce','introduce'])
 console.log('context16 OK',name)
+function stop(t,rest,speed=0,accuracy=4){
+ state.pos={...point(6),time:t*1000,accuracy,speed}
+ state.marker.rest=rest
+ state.noticeScenery(true)
+}
+state.marker={moving:false,walked:9}
+stop(312,17) // still cooling down
+stop(460,9)
+stop(466,16,.5)
+stop(467,17,0,8)
+stop(468,18,NaN)
+stop(474,24)
+assert.equal(actions.length,2)
+stop(490,16)
+stop(491,17)
+stop(590,18)
+assert.deepEqual(actions,['introduce','introduce','skirt'])
+console.log('One hem gesture after walking, shared cooldown and safety gates passed')

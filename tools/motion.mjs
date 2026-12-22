@@ -163,6 +163,37 @@ for(const mode of ['walk','fly']){
  host.destroy()
 }
 console.log('Spring checked back, kept her feet planted, resumed and yielded to a turn')
+for(const mode of ['walk','fly']){
+ const g=createSpirit({append(){}},0)
+ g.setTravelMode(mode)
+ g.play('lead');run(110)
+ g.setPace(0);g.play('skirt')
+ const hemFrames=new Set()
+ let fixed
+ for(let i=0;i<350;i++){
+  g.setPace(0);run(1)
+  if(data.expression==='skirt'){
+   fixed??=data.walkCycles
+   assert.equal(data.walkCycles,fixed)
+   assert.equal(+data.ground,1)
+   hemFrames.add(-Number(data.frame))
+  }
+ }
+ assert.equal(hemFrames.size,32)
+ assert.equal(data.tidying,'0')
+ assert.equal(data.walkCycles,fixed)
+ for(const phase of [148,162]){
+  g.play('skirt')
+  for(let i=0;i<200&&+data.frame!==-phase;i++)run(1)
+  assert.equal(+data.frame,-phase)
+  g.setPace(1);g.play(phase===148?'lead':'bankRight');run(1)
+  assert.equal(data.tidying,'0')
+  run(95);assert.equal(data.action,'walk')
+  g.setPace(0)
+ }
+ g.destroy()
+}
+console.log('Hem poses, planted feet and early/late interruptions passed')
 
 const adaptive=createSpirit({append(){}},0)
 adaptive.setTravelMode('walk')

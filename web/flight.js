@@ -170,12 +170,25 @@ window.flightStudio=(host,guide)=>{
  const book=document.createElement('button')
  book.className='fbook'
  book.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>路过图书馆'
- stage.append(book)
- let example=false,taps=0
+ const skirt=document.createElement('button'),examples=document.createElement('div')
+ skirt.className='fskirt'
+ skirt.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.65" aria-hidden="true"><path d="M8 4h8v3l5 12q-9 3-18 0L8 7zM8 7h8m-5 3-2 10m4-10 2 10"/></svg>整理裙摆'
+ examples.className='fexamples';examples.hidden=true
+ examples.append(skirt,book);stage.append(examples)
+ let example=false,taps=0,restTime=0,nextQuiet=0
  book.onclick=()=>{
-  if(book.hidden||book.disabled)return
+  if(examples.hidden||book.disabled)return
   guide.play('introduce')
   example=canvas.dataset.introducing==='1'
+  if(example)nextQuiet=t+90
+ }
+ skirt.onclick=()=>{
+  if(examples.hidden||skirt.disabled||turn||example||who)return
+  paused=true;catchup=0;changeSpeed(0);toggle()
+  guide.setPace(0);guide.play('skirt')
+  nextQuiet=t+90
+  // Consume the stop cue here. A second check would interrupt the gesture.
+  clip='check';skirt.disabled=true
  }
  // The demo has a synthetic pedestrian. It never reads the device location.
  let level=2,speed=1.12,stopped=false,quiet=0,waitTime=0,spacing=2.59,catchup=0
@@ -268,7 +281,7 @@ window.flightStudio=(host,guide)=>{
   unpin();if(!level)changeSpeed(2);turn=dir;until=t+2.5;paused=false;recall=0;find('.fstop').textContent='停下等我'
  }
  actor.onclick=()=>{
-  if(stage.dataset.surface==='aim'||turn||t<recall||example)return
+  if(stage.dataset.surface==='aim'||turn||t<recall||example||canvas.dataset.tidying==='1')return
   recall=t+2.6;clip=''
  }
  actor.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();actor.click()}}
@@ -291,6 +304,11 @@ window.flightStudio=(host,guide)=>{
    waitTime=stopped?waitTime+dt:0
    catchup=Math.max(0,catchup-dt)
    const run=!paused&&!near&&!stopped
+   restTime=run||near||stream||who||slow?0:restTime+dt
+   if(restTime>=16&&restTime-dt<16&&t>=nextQuiet&&dist>5){
+    guide.play('skirt')
+    nextQuiet=t+90
+   }
    const mode=near?'wave':!run?'check':turn<0?'bankLeft':turn>0?'bankRight':'lead'
    guide.setPace(run?Math.max(.45,speed/1.12):near?1:0)
    if(clip!==mode||(run&&t>refresh)){
@@ -301,9 +319,11 @@ window.flightStudio=(host,guide)=>{
     example=false;clip=''
    }
    const glance=(example||canvas.dataset.glancing==='1')&&run&&!turn
-   book.hidden=!!(stream||who||slow||stage.dataset.surface==='aim')
+   const tidying=canvas.dataset.tidying==='1'
+   examples.hidden=!!(stream||who||slow||stage.dataset.surface==='aim')
+   skirt.disabled=!!(tidying||near||glance||turn||catchup||t<until+.55)
    book.disabled=!!(glance||!run||turn||!level||catchup||t<until+.55)
-   const title=near?'我在这里':paused?'停下等你':stopped?(waitTime<.7?'收步等你':'我在等你'):
+   const title=near?'我在这里':tidying?'整理裙摆':paused?'停下等你':stopped?(waitTime<.7?'收步等你':'我在等你'):
      turn<0?'↰  向左':turn>0?'↱  向右':glance?'回头等你':!level?'慢下来':
      catchup>0?'跟上啦，出发':level===1?'放慢脚步':level===3?'加快步伐':'↑  直行'
    const caption=example?'图书馆后方可以取快递':title+(run&&!glance&&level&&catchup<=0?(walk?' · 步行':' · 飞行'):'')

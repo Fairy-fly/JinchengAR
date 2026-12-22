@@ -11,7 +11,7 @@ args=parser.parse_args()
 pairs=[]
 def pose(n):
  return args.source/('0' if n>0 else 'rear/0')/f'{abs(n)}.webp'
-for count,sign,size in [(142,-1,(384,512)),(458,1,(480,640))]:
+for count,sign,size in [(174,-1,(384,512)),(458,1,(480,640))]:
  margins=[]
  for i in range(1,count+1):
   p=pose(i*sign)
@@ -23,11 +23,16 @@ for count,sign,size in [(142,-1,(384,512)),(458,1,(480,640))]:
  print(count,'frames, minimum margin',min(margins),'at',margins.index(min(margins))+1)
  assert min(margins)>0
 # A rig still bound to its original action can silently yield identical frames.
-for a,b in [(-13,-18),(-58,-66),(-70,-78),(-30,-41),(1,80),(1,150),(1,247),(1,299),(1,355),(1,425)]:
+for a,b in [(-13,-18),(-58,-66),(-70,-78),(-30,-41),(-41,-159),(1,80),(1,150),(1,247),(1,299),(1,355),(1,425)]:
  diff=ImageChops.difference(Image.open(pose(a)),Image.open(pose(b)))
  change=ImageStat.Stat(diff).mean[3]
  print(a,b,round(change,2))
  assert change>.4,(a,b,'check rig and camera')
+for end in (143,174):
+ diff=ImageChops.difference(Image.open(pose(-41)),Image.open(pose(-end)))
+ change=ImageStat.Stat(diff).mean[3]
+ print('hem join',end,round(change,2))
+ assert change<4,(end,'discontinuous silhouette')
 if args.install and args.source.resolve()!=web.resolve():
  for src,dst in pairs:
   shutil.copyfile(src,dst)
