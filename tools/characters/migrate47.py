@@ -5,7 +5,8 @@ rear (1–78), fly (403–458) and front (1–402), changing the first argument:
     blender -b --factory-startup --python-exit-code 1 -P portrait.py -- render save
     blender -b --factory-startup --python-exit-code 1 -P migrate47.py -- rear
 
-Use walk for just the 16-frame gait (54–69). Use --source and --output for custom paths. Existing files under
+Use walk for the 16-frame gait (54–69) and greet for the 40 reaction frames (79–118).
+Use --source and --output for custom paths. Existing files under
 render/frames47/{rear/0,0} are preserved unless --replace is supplied.
 Use a new output directory after changing the rig, pose curves or material.
 """
@@ -19,7 +20,7 @@ from mathutils import Vector, Euler, Matrix
 
 render_root = Path(__file__).resolve().parent / "render"
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("phase", choices=("rear", "walk", "fly", "front"))
+parser.add_argument("phase", choices=("rear", "walk", "fly", "front", "greet"))
 parser.add_argument("--source", type=Path, default=render_root / "Spring-4.7.blend")
 parser.add_argument("--output", type=Path, default=render_root / "frames47")
 parser.add_argument("--replace", action="store_true")
@@ -143,15 +144,66 @@ def rear(n):
   delta('Curl'+side,0,2*breath-3*sweep,sign*4*glance)
  if fly:flight(t,a)
 
+def greeting(n):
+ # Both sequences begin and end in the exact planted over-shoulder pose.
+ rear(41)
+ wave=n<=106
+ u=(n-78)/29 if wave else (n-106)/13
+ def envelope(delay,peak,release):
+  return smooth((u-delay)/(peak-delay))*smooth((1-u)/(1-release))
+ tilt=envelope(.02,.32,.62)
+ nod=sin(pi*u)**2
+ delta('Head',-2*tilt if wave else 8*nod-2*sin(2*pi*u),-7*tilt if wave else 2*nod,-6*envelope(0,.22,.68))
+ delta('Chest',(-2 if wave else 2)*nod,-1.8*nod,-4*nod)
+ for side,sign in [('L',1),('R',-1)]:
+  delta('Curl'+side,3*sin(2*pi*u)*nod,sign*3*nod,3*envelope(.12,.49,.71))
+  delta('Hem'+side,1.2*nod,sign*1.1*nod,0)
+ for bone,q in arm:
+  start={'UpperArmL':.07,'ForearmL':.12,'PalmL':.17}[bone.name]
+  amount=envelope(start,start+.26,.65) if wave else 0
+  bone.rotation_quaternion=bone.rotation_quaternion.slerp(q,amount)
+ if wave:
+  rock=sin((u-.34)*pi*7)*envelope(.29,.42,.61)
+  # Open the silhouette beyond the curl. Rotate about the camera normal
+  # expressed in each joint's local frame, with the wrist following the elbow.
+  from mathutils import Quaternion
+  axis=s.camera.matrix_world.to_quaternion()@Vector((0,0,1))
+  def orient(bone):
+   restq=bone.bone.matrix_local.to_quaternion()
+   parent=bone.parent
+   if parent:restq=orient(parent)@parent.bone.matrix_local.to_quaternion().inverted()@restq
+   return restq@bone.matrix_basis.to_quaternion()
+  for name,angle in [('ForearmL',-31*envelope(.16,.36,.68)+6*rock),
+                     ('PalmL',18*envelope(.22,.4,.65)+19*sin((u-.37)*pi*7)*envelope(.29,.42,.65))]:
+   bone=rig.pose.bones[name]
+   local=(rig.matrix_world.to_quaternion()@orient(bone)).inverted()@axis
+   bone.rotation_quaternion=bone.rotation_quaternion@Quaternion(local,radians(angle))
+ for key,base,raised in expressions:
+  value=base
+  if key.name=='含笑':value=base+(1-base)*(.58 if wave else 1)*envelope(.04,.36,.67)
+  elif key.name=='扬眉':value=base+(.48 if wave else .25)*envelope(0,.18,.34)
+  elif key.name=='合':value=base+(1-base)*(.82 if wave else .48)*smooth(1-abs(u-(.76 if wave else .45))/(.085 if wave else .19))
+  elif wave:value=base+(raised-base)*envelope(.1,.39,.67)
+  key.value=value
+  key.keyframe_insert(data_path='value',frame=n)
+
 s.frame_set(1)
 cam=s.camera.matrix_world.copy()
 s.render.use_file_extension=True
 s.render.threads_mode='FIXED'
 s.render.threads=8
 b.context.preferences.edit.use_global_undo=False
-if args.phase in ('rear','walk'):
+if args.phase in ('rear','walk','greet'):
  (D/'rear/0').mkdir(parents=True,exist_ok=True)
  s.render.resolution_x=384;s.render.resolution_y=512
+ arm=[];expressions=[]
+ if args.phase=='greet':
+  s.frame_set(81)
+  arm=[(rig.pose.bones[name],rig.pose.bones[name].rotation_quaternion.copy()) for name in ('UpperArmL','ForearmL','PalmL')]
+  raised=[(key,key.value) for o in s.objects if getattr(o.data,'shape_keys',None)
+          for key in list(o.data.shape_keys.key_blocks)[1:]]
+  s.frame_set(1)
+  expressions=[(key,key.value,value) for key,value in raised]
  for o in s.objects:
   if o.animation_data:o.animation_data_clear()
   k=getattr(o.data,'shape_keys',None)
@@ -160,8 +212,10 @@ if args.phase in ('rear','walk'):
  # Clear the original clips before keying the orbit and all rear poses.
  s.frame_start,s.frame_end=(54,69) if args.phase=='walk' else (1,78)
  s.camera.rotation_mode='QUATERNION'
- for n in range(1,79):
-  rear(n)
+ if args.phase=='greet':s.frame_start,s.frame_end=79,118
+ for n in range(s.frame_start,s.frame_end+1):
+  if args.phase=='greet':greeting(n)
+  else:rear(n)
   for bone in rig.pose.bones:
    bone.keyframe_insert(data_path='rotation_quaternion',frame=n)
   rig.pose.bones['Hips'].keyframe_insert(data_path='location',frame=n)

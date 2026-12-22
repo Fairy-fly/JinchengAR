@@ -166,13 +166,17 @@ const finish=cyclesOver(60)
 assert(finish>=0&&finish<.5)
 assert.equal(data.action,'lookBack')
 for(let i=0;i<4;i++){
+ if(i===1)assert.equal(data.expression,'wave')
  adaptive.setPace(0)
  adaptive.play('lead')
  assert.equal(cyclesOver(48),0)
 }
 adaptive.setPace(1.4)
 adaptive.play('lead')
-run(65)
+const reactions=new Set()
+for(let i=0;i<91;i++){run(1); reactions.add(data.expression)}
+assert(reactions.has('nod'))
+assert.equal(data.action,'walk')
 assert(cyclesOver(60)>1.24)
 adaptive.setPace(0)
 run(22)

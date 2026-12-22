@@ -12,6 +12,8 @@ final class GuideMotion {
     float centerX,centerZ;
     private boolean gliding,walking,spring;
     private double stride,spacing,footSpeed;
+    private double greeting,nod;
+    private boolean hasWalked;
     boolean waiting(){return sample!=0&&!gliding&&blink>=580;}
     private long footprintTime;
     private double anchorDx,anchorDz;
@@ -96,7 +98,7 @@ final class GuideMotion {
         if(sample==0||t<=sample||t-sample>300){
             velocitySample=sample=t;eyeX=x;eyeZ=z;pace=look=velocity=roll=0;
             stride=travel=blink=0;gliding=false;azimuth=heading;
-            spacing=2.25;footSpeed=0;
+            spacing=2.25;footSpeed=greeting=nod=0;hasWalked=false;
             centerX=(float)x;centerZ=(float)z;
         }
         long dt=t-sample;
@@ -124,7 +126,24 @@ final class GuideMotion {
         long restPhase=blink%7650;
         boolean checking=restPhase>=580&&restPhase<3850;
         double duration=checking?840:gliding?-(470-Math.min(165,pace*140)):-830;
-        look=Math.min(1,Math.max(0,look+dt/duration));
+        if(gliding)hasWalked=true;
+        // One invitation per stop. Never wave on first acquiring the ground.
+        int reaction=0;
+        if(spring&&hasWalked&&!reduced&&look==1){
+            if(!gliding&&restPhase>=1510&&restPhase<3800&&blink<7650){
+                greeting=Math.min(29,greeting+dt*.014);
+            }else if(gliding&&greeting>0&&greeting<29){
+                greeting=greeting<12?Math.max(0,greeting-.078*dt):Math.min(29,greeting+.09*dt);
+            }
+            if(greeting>0&&greeting<29){
+                reaction=78+Math.max(1,Math.min(28,(int)Math.round(greeting)));
+            }else if(gliding||nod>0){
+                nod+=dt*(.023+.026*pace);
+                if(nod<13)reaction=106+Math.max(1,Math.min(12,(int)Math.round(nod)));
+            }
+        }
+        if(reaction==0)look=Math.min(1,Math.max(0,look+dt/duration));
+        if(look<1){greeting=nod=0;}
         if(look==0)travel+=dt*(.76+.24*pace);
         double phase=t*.0028;
         double lean=Math.max(-8,Math.min(8,turn*.54))+.85*Math.sin(phase*.66);
@@ -133,7 +152,11 @@ final class GuideMotion {
         double push=dt>0?Math.max(-1,Math.min(1,240*(pace-oldPace)/dt)):0;
         drift=reduced?0:(float)(.047*Math.sin(phase*.66));
         lift=reduced?.08f:(float)(.085+.034*Math.sin(phase)+.024*pace+.012*push);
-        if(gliding&&look==0){
+        if(gliding&&look>0&&walking&&spring&&hasWalked&&!reduced){
+            // Let a returning pedestrian close the gap during the nod.
+            // Do not move the planted feet, or relax the tracking jump gate.
+            spacing=Math.max(1.78,spacing-velocity*dt*.001);
+        }else if(gliding&&look==0){
             double goal=2.25+Math.min(.46,.31*pace);
             double delta=(goal-spacing)*(1-Math.exp(-dt/730.0));
             spacing+=Math.max(-.00035*velocity*dt,Math.min(.00032*dt,delta));
@@ -143,6 +166,7 @@ final class GuideMotion {
             lift=drift=0;
             bank=gliding&&!reduced?(float)(.24*roll*(1-look)):0;
             if(reduced)return planted();
+            if(reaction!=0)return reaction;
             if(look>0)return 30+(int)Math.round(11*look*look*(3-2*look));
             if(gliding){
                 return stepClip(stride);
@@ -158,6 +182,7 @@ final class GuideMotion {
             return planted();
         }
         if(reduced)return 42;
+        if(reaction!=0)return reaction;
         return look>0?30+(int)Math.round(11*look*look*(3-2*look)):14+(int)(travel/83%16);
     }
     double course(){return Math.toRadians(azimuth);}

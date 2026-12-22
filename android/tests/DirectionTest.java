@@ -120,7 +120,8 @@ public class DirectionTest {
             }
             check(walk.lead>2.55);
             for(int t=2400;t<5400;t+=33)walk.glide(t,2.88,0,3,false);
-            check(walk.glide(5401,2.88,0,3,false)==41);
+            int waitingPose=walk.glide(5401,2.88,0,3,false);
+            check(spring?waitingPose>=79&&waitingPose<=106:waitingPose==41);
             check(walk.glide(5433,2.88,0,3,true)==planted);
             walk.reset();
             check(walk.glide(5466,9,0,3,false)==planted);
@@ -170,24 +171,28 @@ public class DirectionTest {
             companion.configure(true,true);
             double z=0;
             float slow=0,fast=0,still=0;
-            int turns=0;
+            int turns=0,waves=0,nods=0;
             for(int t=dt;t<14500;t+=dt){
                 double speed=t<2900?.38:t<5900?1.42:t<resume?0:resume==8900?1.9:1.2;
                 z-=speed*dt*.001;
                 int raw=companion.glide(t,0,z,0,false);
                 check(companion.place(t,0,0,0,companion.centerZ-companion.lead,false));
                 int clip=companion.contactClip(raw,false);
+                if(clip>=79&&clip<=106)waves++;
+                if(clip>=107&&clip<=118)nods++;
                 if(t<2850)slow=companion.lead;
                 if(t<5800)fast=companion.lead;
                 if(t<7500)still=companion.footZ;
                 if(t>=7500&&t<resume){
                     check(companion.waiting());
                     check(still==companion.footZ);
-                    if(clip==41)turns++;
+                    if(clip==41||(clip>=79&&clip<=106))turns++;
                 }
                 if(t>13000)check(!companion.waiting()&&clip>=54&&clip<70);
             }
             check(turns>8&&fast>slow+.18&&slow>2.32);
+            check(waves>=5);
+            if(resume==8900)check(nods>=1);
             companion.reset();
             check(!companion.waiting());
         }
