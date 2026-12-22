@@ -544,3 +544,43 @@ window.flightStudio=(host,guide)=>{
  return ()=>{disposed=true;resize.disconnect();window.removeEventListener('travelmode',toggle);cancelAnimationFrame(raf);off();document.removeEventListener('visibilitychange',visibility);guide.destroy()}
 }
 })()
+
+// Independent of the studio. A bearing is a screen direction, not an AR plane.
+;(() => {
+ let layer,label,glyph,strip
+ const icons={
+  '左转':'M22 25V14Q22 9 17 9H4M10 3L4 9L10 15',
+  '右转':'M6 25V14Q6 9 11 9H24M18 3L24 9L18 15',
+  '折返':'M22 25V12C22 1 6 1 6 12V22M1 17L6 22L11 17'
+ }
+ window.routeGlow=({active,offset=0,turn,distance,near,reduced,pace}={})=>{
+  const view=document.querySelector('main.camera #view')
+  const trusted=active&&view&&Number.isFinite(offset)&&Math.abs(offset)<25
+  if(!trusted){
+   if(layer?.isConnected)layer.remove()
+   return
+  }
+  if(!layer){
+   layer=document.createElement('div')
+   layer.className='route-glow'
+   layer.innerHTML='<div class="rg-cue"><svg viewBox="0 0 28 28" aria-hidden="true"><path/></svg><span></span></div>'+
+    '<div class="rg-strip" aria-hidden="true"><i></i><i></i><i></i></div>'
+   label=layer.querySelector('span')
+   glyph=layer.querySelector('path')
+   strip=layer.querySelector('.rg-strip')
+  }
+  if(layer.parentElement!==view)view.append(layer)
+  const kind=Object.hasOwn(icons,turn)?turn:''
+  const advance=kind&&Number.isFinite(distance)&&distance>0&&distance<=80
+  const stop=near||distance<=0
+  const line=stop?(kind?'先停步核对 · '+kind:'请停步核对') :
+    advance?Math.max(1,Math.round(distance))+' 米后'+kind:'沿路直行'
+  if(label.textContent!==line)label.textContent=line
+  const shape=(stop||advance)&&kind?icons[kind]:stop?'M5 14H23':'M14 25V4M5 13L14 4L23 13'
+  if(glyph.getAttribute('d')!==shape)glyph.setAttribute('d',shape)
+  layer.classList.toggle('rg-stop',!!stop)
+  layer.classList.toggle('rg-calm',!!reduced||pace===0)
+  layer.style.setProperty('--rg-aim',(50+.46*offset).toFixed(2)+'%')
+  strip.style.setProperty('--rg-cycle',(1.9/Math.max(.65,Math.min(1.6,Number.isFinite(pace)?pace:1))).toFixed(2)+'s')
+ }
+})()
