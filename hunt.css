@@ -1,0 +1,37 @@
+#hunt{position:fixed;inset:0;margin:auto;width:min(100%,560px);height:100%;max-height:100%;background:#f7f8f0;overflow:auto;z-index:100;color:#123f3b;isolation:isolate;border-radius:0}
+#hunt .hbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:max(12px,env(safe-area-inset-top)) 16px 10px;position:sticky;top:0;background:#f7f8f0f5;z-index:5}
+#hunt .hbar strong{font-size:14px;letter-spacing:2px}
+#hunt .hbar button{border-radius:25px;background:white;box-shadow:0 2px 8px #173e3412}
+#hunt .hdemo{color:#96410d}
+#hunt .hhero{position:relative;height:clamp(210px,37dvh,370px);overflow:hidden;background-size:cover;background-position:center;border-radius:22px;margin:0 16px;isolation:isolate}
+#hunt .hhero:after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,#0b343acc,transparent 67%);z-index:-1}
+#hunt .hhero div.hcopy{position:absolute;left:20px;bottom:19px;color:white;max-width:68%}
+#hunt .hcopy small,#hunt .hk{letter-spacing:2px;font-size:12px;font-weight:700}
+#hunt .hcopy b{display:block;font:700 30px/1.5 Georgia,serif}
+#hunt .hguide{position:absolute;right:0;bottom:6%;width:42%;height:76%;filter:drop-shadow(0 10px 12px #103b4133)}
+#hunt .hbody{padding:18px 20px calc(22px + env(safe-area-inset-bottom));display:grid;gap:12px}
+#hunt h2,#hunt p{margin:0;line-height:1.5}
+#hunt p{color:#49675f;font-size:15px}
+#hunt h2{font-size:22px}
+#hunt .hk{color:#866121}
+#hunt .hline{display:flex;align-items:center;gap:12px;justify-content:space-between;text-align:left;background:white;padding:10px;border-radius:18px;box-shadow:0 3px 14px #143d3510}
+#hunt .hline img{width:68px;height:60px;object-fit:cover;border-radius:12px}
+#hunt .hline span{flex:1}
+#hunt .hline small{display:block;font-size:12px;color:#56776f;margin-top:5px;font-weight:400}
+#hunt .hline i{font-style:normal;font-size:21px;margin-right:8px}
+#hunt .hmain{background:#126350;color:white;min-height:52px}
+#hunt .hsub{background:#e4eee6}
+#hunt .hgrid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+#hunt .hmap{position:relative;width:100%;aspect-ratio:1000/720;background-size:100% 100%;overflow:hidden}
+#hunt .hpin{position:absolute;transform:translate(-50%,-50%);border-radius:50%;padding:0;width:44px;background:#fffef6;color:#174f48;box-shadow:0 3px 12px #042c3c44;border:3px solid #2c8d86}
+#hunt .hmap svg{position:absolute;inset:0;width:100%;height:100%}
+#hunt .hmap .hguide{width:25%;height:42%;transform:translate(-50%,-80%);pointer-events:none}
+#hunt .hcam{height:clamp(270px,54dvh,560px);position:relative;overflow:hidden;background-size:cover;background-position:center}
+#hunt .hcam .hguide{width:32%;height:45%;left:4%;bottom:5%}
+#hunt .hgem{position:absolute;transform:translate(-50%,-50%);border-radius:50%;width:70px;height:70px;background:#fff8d149;color:#fff7bb;border:1px solid #fffbe0;box-shadow:0 0 24px #ffcf58,inset 0 0 16px #fff6ae;font-size:36px;line-height:1;text-shadow:0 0 9px #e87f09;transition:left .18s,top .18s;animation:hglow 1.8s infinite alternate}
+#hunt .hgem:focus-visible{outline:3px solid white}
+#hunt .hflash{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 40%,#ffe99e88,transparent 60%)}
+#hunt .htoast{position:absolute;left:12px;top:12px;max-width:90%;border-radius:16px;padding:7px 12px;color:white;background:#153931dc;font-size:13px}
+#hunt .hwin{background:linear-gradient(125deg,#f9e9bd,#fff9ea);padding:15px;border-radius:15px;color:#774714}
+@keyframes hglow{to{box-shadow:0 0 42px #ffe568,inset 0 0 32px #fff4aa}}
+@media(prefers-reduced-motion:reduce){#hunt *{animation:none!important;transition:none!important}}
