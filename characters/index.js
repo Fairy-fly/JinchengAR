@@ -1,6 +1,8 @@
 // A single visible canvas, bounded frame cache and one animation clock per guide.
 const src=(i,n)=>new URL((n<0?'./rear/':'./')+i+'/'+Math.abs(n)+'.webp',import.meta.url).href
 const spring={idle:[1,60],wave:[61,60],guide:[121,72],joy:[228,44],curious:[273,56],petal:[330,72],fly:[403,56],land:[439,20],toGuide:[194,16],toWave:[211,16]}
+// Logical front frames 459–490 use the same compact camera as the turn.
+spring.reunion=[459,32]
 const others={idle:[1,16],guide:[17,16],wave:[33,13],joy:[33,13],curious:[1,16],petal:[17,16],fly:[46,11],land:[52,5]}
 const eyes=[null,[319,312,423,316],[340,327,436,327],[313,314,406,302],[342,344,450,336],[343,324,449,317]]
 const palette=['#ffacc4','#b0e3a5','#ff9843','#9cdbff','#ffce76','#cdbaff']
@@ -346,7 +348,7 @@ export function createSpirit(container,index=0){
  let i,clips,action='idle',mirrored=false,t=0,life=0,last=0,raf=0,visible=true,dead=false
  let tx=0,ty=0,gx=0,gy=0,hold=0,hover=false,auto=0,next='',lastDraw=''
  let travel,afterTurn='',afterGesture='',still=false,press,origin,long=false,release=null
- let travelMode='fly'
+ let travelMode='fly',withdraw=null
  function setTravelMode(mode){
   if(mode!=='fly'&&mode!=='walk')return
   travelMode=mode
@@ -360,12 +362,13 @@ export function createSpirit(container,index=0){
   if(!im){
    im=new Image();im.decoding='async'
    if(n<0||n===1)im.fetchPriority='high'
-   im.src=src(i,n)
+   im.src=src(i,!i&&n>=459?-(243+n-459):n)
    if(cache.size>=20)cache.delete(cache.keys().next().value)
   }else cache.delete(n)
   cache.set(n,im);return im
  }
  function setCharacter(id){
+  withdraw=null
   i=Number.isInteger(+id)&&+id>=0&&+id<6?+id:0
   travel=journey(i,frame,canvas,travelMode);afterTurn=afterGesture='';hover=false;mirrored=false;clips=i?others:spring;cache.clear();lastDraw='';life=auto=gx=gy=hold=0;release=null;enter('idle')
   g.clearRect(0,0,480,640)
@@ -377,8 +380,15 @@ export function createSpirit(container,index=0){
  function play(name,resuming=false){
   if(!resuming)afterGesture=''
   if(dead)return
+  if(name==='reunion'&&!i&&!reduced()){
+   if(action==='reunion'||afterTurn==='reunion'&&!resuming)return
+   for(let k=459;k<465;k++)frame(k)
+  }
   if(reduced()){name='idle';travel.clear();afterGesture=afterTurn=''}
   if(details.has(name)||['lead','brisk','wait','check','bankLeft','bankRight'].includes(name)){
+   if(action==='reunion'&&!travel.active()&&!withdraw){
+    withdraw={from:t,to:t<16?0:31,elapsed:0}
+   }
    afterTurn=afterGesture='';release=null;next='';hover=mirrored=false
    travel.request(name);wake();return
   }
@@ -501,11 +511,19 @@ export function createSpirit(container,index=0){
   const dt=last?Math.min(.075,(now-last)/1000):0
   last=now;life+=dt
   if(reduced()){
+   withdraw=null
    mirrored=hover=false;next='';release=null;afterTurn=afterGesture='';if(travel.active())travel.clear()
    if(action!=='idle'||t)enter('idle')
    gx=gy=tx=ty=hold=0;draw(1,0);if(!lastDraw)wake();return
   }
   if(travel.active()){
+   if(withdraw){
+    const q=withdraw
+    q.elapsed+=dt
+    const n=459+Math.round(q.from+(q.to-q.from)*smooth(q.elapsed/.23))
+    if(q.elapsed<.23&&frame(n).naturalWidth){draw(n,0);wake();return}
+    withdraw=null
+   }
    const image=travel.tick(dt)
    if(image!==0){
     if(image){action='idle';t=0;gx=gy=0;draw(image,0)}
@@ -529,13 +547,24 @@ export function createSpirit(container,index=0){
   }
   const fps=i?(action==='idle'?7:action==='fly'?6:action==='land'?7:action==='guide'?9:11)*[1,1,.94,.91,.8,.84][i]:24
   if(!lastDraw&&!frame(1).complete){wake();return}
-  t+=dt*fps*(next?1.65:1)
+  if(action==='reunion'){
+   const img=frame(459+Math.floor(t))
+   if(!img.complete){wake();return}
+   if(!img.naturalWidth)enter('idle')
+  }
+  t+=dt*(action==='reunion'?14:fps)*(next?1.65:1)
   if(next&&t>=32){enter(next==='guide'?'toGuide':'toWave');next=''}
   if(hover&&action==='fly'&&t>=(i?7:36))t-=i?3:20
   if(t>=clips[action][1]){
    if(afterGesture){const pending=afterGesture;afterGesture='';play(pending);wake();return}
    if(action==='toGuide')enter('guide',27)
    else if(action==='toWave')enter('wave',21)
+   else if(action==='idle'&&!i){
+    // Keep idle flourishes out of the navigation and classroom controllers.
+    if(++auto%18===0&&canvas.closest?.('#sprite')&&document.body.dataset.mode==='home'&&!document.querySelector('dialog[open]')){
+     enter(auto%36?'reunion':'curious')
+    }else enter('idle')
+   }
    else if(action==='idle'&&++auto%3===2)enter(auto%2?'curious':'petal')
    else{mirrored=false;enter('idle')}
   }

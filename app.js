@@ -94,7 +94,13 @@ function accompany(safe){
  }
  marker.time=now;marker.at=at
 }
+function campusLight(hour=new Date().getHours()){
+ if(cfg.theme||cfg.manualLight)return art[cfg.theme]
+ return hour<5||hour>=20?'night':hour<9?'dawn':hour>=17?'dusk':'day'
+}
+window.campusLight=campusLight
 function theme(){
+ $('main').dataset.light=campusLight()
  for(const k of ['large','contrast','lefty'])document.body.classList.toggle(k,!!cfg[k])
  document.body.dataset.mode=mode
  $('main').className=art[cfg.theme]+(cam?' camera':'')
@@ -250,12 +256,19 @@ function back(){
  if(mode==='plan'||mode==='blocked'){route=null;mode='detail';draw();return}
  home()
 }
+function arrivalGesture(name,who){
+ if(who)return 'arrive'
+ if(/宿舍|[东西]园.*栋/.test(name))return 'reunion'
+ if(/食堂|餐厅/.test(name))return 'joy'
+ if(/球场|运动场|体育馆|田径场/.test(name))return 'wave'
+ return 'welcome'
+}
 function advance(i){
  close()
  if(i<0){plan();return}
  if(i>=route.steps.length){
   stopCamera();stopLive();overview=false;mode='arrive';route=null;step=-1;draw()
-  play(cfg.who?'arrive':'welcome');speak('已到达'+place.name);return
+  play(arrivalGesture(place.name,cfg.who));speak('已到达'+place.name);return
  }
  mode='walk';step=i;draw()
  const t=route.steps[i].text
@@ -306,7 +319,7 @@ function more(){
  (place?btn('common','设为常用起点 · '+place.name,'item')+btn('detail','查看目的地','item')+btn('report','纠错或反馈道路封闭','item')+btn('home','结束并回到首页','item'):'')+
  (low?'<p>正在省电，花灵动作已暂停。</p>':'')+'<h3>偏好</h3><p>常用起点　'+P[cfg.origin].name+'</p>'+row(...themes.map((t,i)=>btn('theme',t,cfg.theme===i?'primary':'',i)))+
  [['large','放大路书文字'],['contrast','高对比路书'],['lefty','左手操作'],['still','减少动态效果'],['haptics','路口振动提醒（设备支持时）'],['sound','语音播报（需系统语音支持）']].map(([k,t])=>`<label class="item"><span class="grow">${t}</span><input type="checkbox" data-setting="${k}" ${cfg[k]?'checked':''}></label>`).join('')+
- (location.protocol!=='file:'?btn('field','实地核验与试走记录','item'):'')+btn('install','安装与离线使用','item')+btn('packages','入口与通行资料','item')+btn('survey',record?(locating?'正在记录 · 点击查看':'记录暂停 · 点击继续'):'定位与实走轨迹','item')+btn('reports','本地反馈 · '+cfg.reports.length,'item')+btn('help','使用帮助与权限','item')+'<p>AR 锦城引路　0.18.0 · 非官方校园导览<br>© OpenStreetMap contributors · ODbL<br>https://www.openstreetmap.org/copyright<br>沙盘依据校园资料制作，未完成实地标定。</p>')
+ (location.protocol!=='file:'?btn('field','实地核验与试走记录','item'):'')+btn('install','安装与离线使用','item')+btn('packages','入口与通行资料','item')+btn('survey',record?(locating?'正在记录 · 点击查看':'记录暂停 · 点击继续'):'定位与实走轨迹','item')+btn('reports','本地反馈 · '+cfg.reports.length,'item')+btn('help','使用帮助与权限','item')+'<p>AR 锦城引路　0.19.0 · 非官方校园导览<br>© OpenStreetMap contributors · ODbL<br>https://www.openstreetmap.org/copyright<br>沙盘依据校园资料制作，未完成实地标定。</p>')
 }
 function help(){
  show('使用帮助',`<h3>先选地点，再选起点</h3><p>双指缩放、拖动沙盘，或按课程代码搜索。地点页可收藏或查看建筑说明。在路线页点击起点即可更换。行走时按路口手动翻步，走错时从附近地标重新规划。</p>
@@ -608,14 +621,22 @@ function ar(){
   progress:guidance.progress,end:inspected?length(inspected.points.slice(0,inspected.steps[step].index+1)):length(track)}))
  native.openAR(guidance.bearing,guidance.distance,place.name)
 }
+let awayAt=null,lastReunion=-Infinity
 function leave(){
+ awayAt??=Date.now()
  quiet=null
  resumeGPS=resumeGPS||locating
  silence();stopCamera();stopGps();guidance=null;matching=null
 }
 function resume(){
+ const now=Date.now(),away=awayAt===null?0:now-awayAt
+ awayAt=null
  if(resumeGPS){resumeGPS=false;gps()}
  draw(false)
+ if(away>=12000&&away<1800000&&now-lastReunion>=120000&&mode==='home'&&!live&&
+    !cfg.who&&!cfg.still&&!low&&!dialog.open&&!document.hidden&&!$('#hunt')?.offsetWidth&&spirit){
+  lastReunion=now;play('reunion')
+ }
 }
 document.addEventListener('visibilitychange',()=>document.hidden?leave():resume())
 window.addEventListener('pagehide',leave)
@@ -644,7 +665,7 @@ function run(go,id){
  case 'overview':overview=!overview;theme();if(overview)focus(null,null,null,-1,true);else sync();break
  case 'plus':zoom(1.34);break
  case 'minus':zoom(.76);break
- case 'theme':case 'sun':cfg.theme=go==='sun'?(cfg.theme+1)%3:i;save();draw(false);close();break
+ case 'theme':case 'sun':cfg.theme=go==='sun'?(cfg.theme+1)%3:i;cfg.manualLight=true;save();draw(false);close();break
  case 'portrait':show('春知意 · 花间拾玉','<img alt="春知意精修立绘" style="width:100%;height:55dvh;object-fit:contain;background:linear-gradient(150deg,#dceee5,#fff0df);border-radius:20px" src="'+window.artURL('characters/portrait.webp')+'"><p>眉间花钿、腰间碧玉与珍珠链。春知意 4.7 · 同一造型用于飞行与步行。</p>'+btn('cast','返回花灵'));break
  case 'cast':cast();break
  case 'who':cfg.who=i;save();spirit?.setCharacter(i);close();draw(false);if(mode==='walk')signal('wave','wait');else play('wave');note(names[i]+'　'+voices[i]);break

@@ -1,23 +1,58 @@
 // Perspective drawing in metres. Simulation never requests location or writes a journey.
 ;(()=>{
-function street(){
+const lights={
+ dawn:{sky:['#92c9ef','#ffd7c7','#fff1b9'],hill:['#e8beb3','#b7b5ad','#679998'],water:['#f7cfad','#9fd8d5','#689fb1'],leaves:['#ffeaae','#efb889','#81aa77','#387c72'],path:['#ffe5c0','#ccb8ad'],grass:'#b9bd74',sun:'#ffdfac99'},
+ day:{sky:['#75badd','#d1edf0','#fff8dc'],hill:['#b2d0c9','#94bcad','#659688'],water:['#70b8b2','#97d6cd','#4d9fa1'],leaves:['#dbe794','#99c182','#599672','#286b59'],path:['#eae0c9','#bdb7ac'],grass:'#91b476',sun:'#fff8d591'},
+ dusk:{sky:['#7778c4','#ffad91','#ffe9a6'],hill:['#d69898','#9d7794','#625d87'],water:['#f1ab8d','#b987b1','#645f97'],leaves:['#ffcb81','#bd7774','#88566e','#36476b'],path:['#ffd8ae','#977e93'],grass:'#8b8762',sun:'#ffa97175',lit:true},
+ night:{sky:['#152458','#345daa','#6dbcca'],hill:['#507bbb','#3d5696','#344878'],water:['#417eaf','#32598f','#163c69'],leaves:['#709bd0','#42879b','#305584','#12375a'],path:['#809cc9','#455c8b'],grass:'#34636a',sun:'#83d4ff33',lit:true,dark:true}
+}
+function horizon(light){
+ const c=document.createElement('canvas');c.width=720;c.height=456
+ const g=c.getContext('2d'),sky=g.createLinearGradient(0,0,0,456)
+ light.sky.forEach((color,i)=>sky.addColorStop([0,.72,1][i],color))
+ g.fillStyle=sky;g.fillRect(0,0,720,456)
+ if(light.dark){
+  for(let i=0;i<112;i++){
+   const x=(i*137)%720,y=(i*i*7+53*i)%282
+   g.fillStyle=i%4?'#fff6cb80':'#d7f9ff'
+   g.fillRect(x,y,1+i%3,1+i%3)
+  }
+ }
+ const x=light.dark?392:305,y=light.dark?169:light.lit?268:216,r=light.dark?26:38
+ const glow=g.createRadialGradient(x,y,r*.7,x,y,164)
+ glow.addColorStop(0,light.dark?'#9eeaffae':'#fff2b4ba')
+ glow.addColorStop(1,'#ffffee00')
+ g.fillStyle=glow;g.fillRect(0,0,720,456)
+ g.fillStyle=light.dark?'#e5fbff':'#fff7dd'
+ g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill()
+ return c
+}
+function street(light){
  const c=document.createElement('canvas');c.width=1000;c.height=450
  const g=c.getContext('2d')
  function rect(x,y,w,h,color){g.fillStyle=color;g.fillRect(x,y,w,h)}
- rect(40,244,920,193,'#fff3d9')
+ const wall=light.dark?'#92afd1':light.lit?'#f5bda3':'#fff3d9'
+ rect(40,244,920,193,wall)
  rect(40,212,920,44,'#385e74')
  for(let i=0;i<31;i++){
   const x=58+29*i
-  rect(x,265,18,148,'#587e85');rect(x+2,265,3,148,'#375a69')
-  for(let j=0;j<5;j++)rect(x,282+j*31,19,4,'#fae6c5')
+  rect(x,265,18,148,light.lit?'#344568':'#587e85');rect(x+2,265,3,148,'#375a69')
+  for(let j=0;j<5;j++){
+   if(light.lit&&(i*5+j*3)%7<5)rect(x+3,266+j*31,14,17,j%2?'#ffdb97':'#fff3bf')
+   rect(x,282+j*31,19,4,wall)
+  }
  }
  rect(310,244,380,174,'#35505e')
  for(let i=0;i<7;i++){
-   rect(310+i*60,235,29,185,'#d4c9b6');rect(310+i*60,235,20,185,'#fff8e5')
+   rect(310+i*60,235,29,185,light.dark?'#5e7098':'#d4c9b6');rect(310+i*60,235,20,185,wall)
+   if(light.lit&&i<6){
+    rect(342+i*60,266,26,138,'#ffbd73')
+    rect(345+i*60,276,20,124,'#fff0bf')
+   }
  }
- rect(405,157,190,75,'#f7e8ce')
+ rect(405,157,190,75,wall)
  rect(498,34,5,60,'#b79156')
- for(let i=0;i<9;i++)rect(423+i*18,168,10,28,'#3b6273')
+ for(let i=0;i<9;i++)rect(423+i*18,168,10,28,light.lit?'#ffdb88':'#3b6273')
  for(let i=0;i<7;i++){
    g.beginPath();g.ellipse(500,160,100-i*13,85,0,Math.PI,Math.PI*2);g.fillStyle=i<3?'#375b71':'#4f7e92';g.fill();g.strokeStyle='#9ab9bb';g.lineWidth=2;g.stroke()
  }
@@ -26,32 +61,30 @@ function street(){
  for(let i=0;i<5;i++)rect(280-i*9,414+7*i,440+i*18,7,i%2?'#e6d9c8':'#faf2e3')
  return c
 }
-function grove(seed){
+function grove(seed,light){
  const c=document.createElement('canvas');c.width=320;c.height=460
  const g=c.getContext('2d'),rand=()=>((seed=seed*16807%2147483647)/2147483647)
- g.strokeStyle='#685844';g.lineCap='round'
+ g.strokeStyle=light.lit?'#293453':'#685844';g.lineCap='round'
  for(let i=0;i<9;i++){
   g.lineWidth=i?8:18;g.beginPath();g.moveTo(160,i?330:460);g.lineTo(i?48+rand()*224:160,148+rand()*40);g.stroke()
  }
  for(let i=0;i<100;i++){
   const a=rand()*6.28,r=Math.sqrt(rand()),x=160+101*r*Math.cos(a),y=145+99*r*Math.sin(a)
   const f=g.createLinearGradient(x-24,y-48,x+24,y+35)
-  f.addColorStop(0,y<100?'#dbe794':'#99c182');f.addColorStop(1,y<130?'#599672':'#286b59')
+  f.addColorStop(0,light.leaves[y<100?0:1]);f.addColorStop(1,light.leaves[y<130?2:3])
   g.fillStyle=f;g.beginPath();g.arc(x,y,22+rand()*31,0,6.29);g.fill()
  }
  return c
 }
 // Paint a separate plate once so the reflected shore costs no readback per frame.
-function shore(lib,trees){
+function shore(lib,trees,light,sky){
  const c=document.createElement('canvas');c.width=720;c.height=930
  const g=c.getContext('2d')
  let seed=743
  const rand=()=>((seed=seed*16807%2147483647)/2147483647)
- const sky=g.createLinearGradient(0,0,0,416)
- sky.addColorStop(0,'#87c7da');sky.addColorStop(1,'#ffefd1')
- g.fillStyle=sky;g.fillRect(0,0,720,416)
+ g.drawImage(sky,0,0,720,416)
  for(let row=0;row<3;row++){
-  g.fillStyle=['#b2d0c9','#94bcad','#659688'][row]
+  g.fillStyle=light.hill[row]
   g.beginPath();g.moveTo(0,416)
   for(let x=0;x<=720;x+=6)g.lineTo(x,310+row*34+26*Math.sin(x/91+row)+8*Math.cos(x/52)+rand()*3)
   g.lineTo(720,416);g.fill()
@@ -64,7 +97,7 @@ function shore(lib,trees){
  }
  g.fillStyle='#ecd8ad';g.fillRect(0,410,720,6)
  const water=g.createLinearGradient(0,416,0,705)
- water.addColorStop(0,'#70b8b2');water.addColorStop(.42,'#97d6cd');water.addColorStop(1,'#4d9fa1')
+ light.water.forEach((color,i)=>water.addColorStop([0,.42,1][i],color))
  g.fillStyle=water;g.fillRect(0,416,720,300)
  for(let y=0;y<250;y+=2){
   g.globalAlpha=.58*(1-y/250)
@@ -75,7 +108,17 @@ function shore(lib,trees){
   const x=rand()*720,y=418+rand()*265
   g.fillStyle=i%4?'#fffbd541':'#13656625';g.fillRect(x,y,rand()*42+3,rand()*2+.5)
  }
- for(let i=0;i<3;i++){
+ // Thin broken reflections from the dome windows and low sun.
+ for(let i=0;i<52;i++){
+  const dx=(rand()-.5)*(18+i*1.7)
+  g.fillStyle=light.dark?'#d0faff87':'#ffefaca1'
+  g.fillRect((light.dark?392:305)+dx,460+i*3,rand()*28,2)
+  if(light.lit){
+   g.fillStyle='#ffd17499'
+   g.fillRect(502+dx,419+i*2,rand()*18,2)
+  }
+ }
+ for(let i=0;i<3&&!light.dark;i++){
   const x=448+35*i,y=254-24*i+7*i*i
   g.strokeStyle='#516e72';g.lineWidth=2;g.beginPath();g.moveTo(x-11,y-5)
   g.quadraticCurveTo(x-3,y-5,x,y);g.quadraticCurveTo(x+4,y-6,x+11,y-6);g.stroke()
@@ -83,7 +126,7 @@ function shore(lib,trees){
  // Curved stone bank, warm paving and a shadow cast from the near tree.
  g.fillStyle='#c2b49e';g.beginPath();g.moveTo(0,533);g.quadraticCurveTo(252,754,720,672)
  g.lineTo(720,930);g.lineTo(0,930);g.fill()
- g.fillStyle='#e4d8bd';g.beginPath();g.moveTo(0,550);g.quadraticCurveTo(252,780,720,693)
+ g.fillStyle=light.path[0];g.beginPath();g.moveTo(0,550);g.quadraticCurveTo(252,780,720,693)
  g.lineTo(720,930);g.lineTo(0,930);g.fill()
  for(let i=0;i<4;i++){
   g.fillStyle='#88765d30';g.fillRect(0,734+39*i+5*i*i,720,2)
@@ -94,23 +137,31 @@ function shore(lib,trees){
  return c
 }
 function scene(canvas){
- const lib=street(),trees=[grove(23),grove(577),grove(9841)],g=canvas.getContext('2d')
- let water,place='',mix=0
- return (sweep,travel,landmark,dt,t)=>{
+ const g=canvas.getContext('2d')
+ // Keep just one lighting set resident. Use a small shared sprite for lamp halos.
+ const lamp=document.createElement('canvas');lamp.width=lamp.height=96
+ const lg=lamp.getContext('2d'),halo=lg.createRadialGradient(48,48,0,48,48,48)
+ halo.addColorStop(0,'#fff6ba');halo.addColorStop(.23,'#ffbc55a6');halo.addColorStop(1,'#ffad4900')
+ lg.fillStyle=halo;lg.fillRect(0,0,96,96)
+ let water,lib,trees,sky,light,place='',mix=0
+ return (sweep,travel,landmark,dt,t,lighting='day')=>{
+  const next=lights[lighting]||lights.day
+  if(next!==light){
+   light=next;water=null;sky=horizon(light)
+   lib=street(light);trees=[23,577,9841].map(seed=>grove(seed,light))
+  }
   if(!place&&landmark){place=landmark;mix=0}
   mix=Math.max(0,Math.min(1,mix+dt*(place===landmark?1.3:-2)))
   if(!mix)place=landmark
   const blend=mix*mix*(3-2*mix)
   const approach=place==='welcome'?blend:0
   const w=canvas.width,h=canvas.height,x=w*(.5+sweep+.16*approach),y=h*(.49-.055*approach),f=h*.89
-  const sky=g.createLinearGradient(0,0,0,y)
-  sky.addColorStop(0,'#75afd0');sky.addColorStop(1,'#fff9df')
-  g.fillStyle=sky;g.fillRect(0,0,w,y+1)
-  g.fillStyle='#91b476';g.fillRect(0,y,w,h)
+  g.drawImage(sky,0,0,w,y+1)
+  g.fillStyle=light.grass;g.fillRect(0,y,w,h)
   const depth=f/(55-Math.min(travel,38))*(1-approach)+34*approach,base=y+1.6*depth
   g.drawImage(lib,x-14*depth,base-12.6*depth,28*depth,12.6*depth)
   const path=g.createLinearGradient(0,y,0,h)
-  path.addColorStop(0,'#ddd7bf');path.addColorStop(1,'#bdb7ac')
+  path.addColorStop(0,light.path[0]);path.addColorStop(1,light.path[1])
   g.fillStyle=path;g.beginPath();g.moveTo(x-4*depth,base);g.lineTo(x+4*depth,base);g.lineTo(x+h*1.27,h);g.lineTo(x-h*1.27,h);g.fill()
   for(let i=Math.floor(travel)+2;i<travel+54;i++){
    const z=i-travel;if(z<2)continue
@@ -125,7 +176,11 @@ function scene(canvas){
    for(const side of [-1,1]){
     const tx=x+side*4.5*k
     g.drawImage(trees[(i+side+3)%3],tx-3.3*k,b-9*k,6.6*k,9*k)
-    g.fillStyle='#446458';g.fillRect(x+side*3.65*k,b-2.1*k,.05*k,2.1*k)
+    g.fillStyle=light.lit?'#283551':'#446458';g.fillRect(x+side*3.65*k,b-2.1*k,.05*k,2.1*k)
+    if(light.lit){
+     g.drawImage(lamp,x+side*3.65*k-.85*k,b-3*k,1.7*k,1.7*k)
+     g.drawImage(lamp,x+side*3.65*k-1.5*k,b-.12*k,3*k,.24*k)
+    }
     g.fillStyle='#fffbd4';g.beginPath();g.arc(x+side*3.65*k,b-2.15*k,.13*k,0,6.29);g.fill()
    }
   }
@@ -135,7 +190,7 @@ function scene(canvas){
    g.drawImage(trees[2],521,-285,583,785)
   }
   if(place==='lake'&&blend){
-   water??=shore(lib,trees)
+   water??=shore(lib,trees,light,sky)
    g.globalAlpha=blend
    g.drawImage(water,0,0)
    for(let i=0;i<36;i++){
@@ -145,7 +200,7 @@ function scene(canvas){
   }
   g.globalAlpha=1
   const sun=g.createRadialGradient(w*.17,h*.22,0,w*.17,h*.22,h*.42)
-  sun.addColorStop(0,'#fff8d591');sun.addColorStop(1,'#ffedbc00');g.fillStyle=sun;g.fillRect(0,0,w,h)
+  sun.addColorStop(0,light.sun);sun.addColorStop(1,'#ffedbc00');g.fillStyle=sun;g.fillRect(0,0,w,h)
  }
 }
 // A short-lived 2D reference for waiting in camera mode. Match against
@@ -233,7 +288,24 @@ window.flightStudio=(host,guide)=>{
  let who=window.currentGuide(),paused=false,turn=0,until=0,last=0,dist=0,side=0,pace=0,t=0,raf,clip='',refresh=0,stream,token=0,disposed=false,recall=0,prev=0
  const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches||document.body.classList.contains('still')
  const shadow=find('.fshadow'),canvas=find('.fpilot canvas')
- const paceBar=document.createElement('div'),gap=document.createElement('span')
+ const paceBar=document.createElement('div'),gap=document.createElement('button')
+ const periods=['day','dusk','night','dawn'],labels=['午后','黄昏','夜间','清晨']
+ const timeButton=document.createElement('button')
+ timeButton.className='ftype'
+ find('.ftype').replaceWith(timeButton)
+ let period=Math.max(0,periods.indexOf(window.campusLight?.())),approach=false
+ function illuminate(){
+  stage.dataset.light=stream?'camera':periods[period]
+  timeButton.disabled=!!stream
+  timeButton.textContent=stream?'实时相机 · 路线模拟':'模拟街景 · '+labels[period]+' ⇄'
+  timeButton.setAttribute('aria-label',stream?'实时相机':'切换时段，当前'+labels[period])
+ }
+ timeButton.onclick=()=>{period=(period+1)%periods.length;illuminate()}
+ illuminate()
+ gap.onclick=()=>{
+  if(gap.disabled||stream||who||turn||example||inGesture()||t<recall)return
+  approach=true;recall=t+5.5;clip=''
+ }
  paceBar.className='pacebar'
  paceBar.setAttribute('role','group')
  paceBar.setAttribute('aria-label','模拟你的步速')
@@ -331,12 +403,13 @@ window.flightStudio=(host,guide)=>{
  }
  window.addEventListener('travelmode',toggle)
  function character(){
+   approach=false;recall=0
    find('.fwho').textContent=names[who]+'  ⇄';guide.setCharacter(who);guide.setTravelMode(travel);clip=''
  }
  function off(){
    unpin();pin.hidden=true
    lux=1;actor.style.filter='';meter.clearRect(0,0,12,8);token++;stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;video.hidden=true;bg.hidden=false
-   find('.fcam').textContent='打开相机';find('.ftype').textContent='模拟街景 · 路线演示'
+   find('.fcam').textContent='打开相机';illuminate()
  }
  async function camera(){
    if(stream){off();return}
@@ -346,10 +419,10 @@ window.flightStudio=(host,guide)=>{
     if(v!==token||disposed){src.getTracks().forEach(t=>t.stop());return}
     stream=src;video.srcObject=src;video.hidden=false;await video.play()
     if(v!==token)return
-    bg.hidden=true;find('.fcam').textContent='换回街景';find('.ftype').textContent='实时相机 · 路线模拟'
+    bg.hidden=true;find('.fcam').textContent='换回街景';illuminate()
     unpin();pin.hidden=false
     src.getVideoTracks()[0].onended=()=>{if(v===token)off()}
-   }catch{if(v===token){off();find('.ftype').textContent='相机不可用 · 已用模拟街景'}}
+   }catch{if(v===token){off();timeButton.textContent='相机不可用 · 模拟街景'}}
  }
  function visibility(){if(document.hidden){off();paused=true;find('.fstop').textContent=walk?'继续步行':'继续领飞'}}
  document.addEventListener('visibilitychange',visibility)
@@ -361,7 +434,7 @@ window.flightStudio=(host,guide)=>{
  }
  actor.onclick=()=>{
   if(stage.dataset.surface==='aim'||turn||t<recall||example||inGesture())return
-  recall=t+2.6;clip=''
+  approach=false;recall=t+2.6;clip=''
  }
  actor.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();actor.click()}}
  // Sole row of the lower boot in each Spring walk frame, on a 512px canvas.
@@ -380,6 +453,7 @@ window.flightStudio=(host,guide)=>{
    last=now;t+=dt
    if(t>until)turn=0
    const near=t<recall,slow=reduced()
+   if(!near)approach=false
    const target=paused||near?0:[0,.55,1.12,1.78][level]
    speed+=(target-speed)*(1-Math.exp(-dt*(target>speed?4:5)))
    quiet=level?0:quiet+dt
@@ -395,7 +469,7 @@ window.flightStudio=(host,guide)=>{
    const mode=near?'wave':!run?'check':turn<0?'bankLeft':turn>0?'bankRight':'lead'
    guide.setPace(run?Math.max(.45,speed/1.12):near?1:0)
    if(clip!==mode||(run&&t>refresh)){
-    guide.play(near&&!who?['wave','curious','joy'][taps++%3]:mode);clip=mode;refresh=t+.8
+    guide.play(approach?'reunion':near&&!who?['wave','curious','joy'][taps++%3]:mode);clip=mode;refresh=t+.8
    }
    if(example&&(!run||stream||turn||who||canvas.dataset.introducing!=='1')){
     if(canvas.dataset.introducing==='1'&&!turn&&run)guide.play('wait')
@@ -406,7 +480,7 @@ window.flightStudio=(host,guide)=>{
    examples.hidden=!!(stream||who||slow||stage.dataset.surface==='aim')
    skirt.disabled=lake.disabled=arrive.disabled=!!(inGesture()||near||glance||turn||catchup||t<until+.55)
    book.disabled=!!(glance||!run||turn||!level||catchup||t<until+.55)
-   const title=near?'我在这里':landmark==='lake'?'湖畔 · 看水光':landmark==='welcome'?'已抵达 · 图书馆':
+   const title=approach?'你来啦':near?'我在这里':landmark==='lake'?'湖畔 · 看水光':landmark==='welcome'?'已抵达 · 图书馆':
      canvas.dataset.tidying==='1'?'整理裙摆':paused?'停下等你':stopped?(waitTime<.7?'收步等你':'我在等你'):
      turn<0?'↰  向左':turn>0?'↱  向右':glance?'回头等你':!level?'慢下来':
      catchup>0?'跟上啦，出发':level===1?'放慢脚步':level===3?'加快步伐':'↑  直行'
@@ -430,23 +504,25 @@ window.flightStudio=(host,guide)=>{
    if(!slow){
     const start=spacing
     const goal=2.25+Math.min(.46,.31*speed)
-    if(!level&&!paused&&!near)spacing+=advance*.67
+    if(approach)spacing+=(1.70-spacing)*(1-Math.exp(-dt*1.9))
+    else if(!level&&!paused&&!near)spacing+=advance*.67
     else if(near||paused||glance)spacing+=(2.05-spacing)*(1-Math.exp(-dt*2.4))
     else if(catchup>.88)spacing-=speed*dt*.78
     else if(advance)spacing+=(goal-spacing)*(1-Math.exp(-advance*1.8))
-    spacing=Math.max(1.98,Math.min(3.36,spacing))
+    spacing=Math.max(1.70,Math.min(3.36,spacing))
     dist+=Math.max(0,advance+start-spacing)
    }
-   if(!stream)draw(side*.16,dist,landmark,dt,t)
+   if(!stream)draw(side*.16,dist,landmark,dt,t,periods[period])
    else if(t>sample){sample=t+.25;ambient()}
    const point=stream&&tracker.update(t)
    gap.hidden=!!point||slow||stage.dataset.surface==='aim'
-   const value='模拟间距  '+spacing.toFixed(1)+' m'
+   gap.disabled=!!(near||who||turn||example||inGesture()||stream||glance)
+   const value=(who||stream||near?'模拟间距  ':'走近 · ')+spacing.toFixed(1)+' m'
    if(gap.textContent!==value)gap.textContent=value
    const depth=point?Math.max(.63,Math.min(1.12,(point.y-.43)/.38)):1
    const ease=1-Math.exp(-dt*(point?19:8))
    anchorX+=((point?point.x:.5+side*(.17-ground*.08))-anchorX)*ease
-   anchorY+=((point?point.y:.49+.74/spacing)-anchorY)*ease
+   anchorY+=((point?point.y:Math.min(.86,.49+.74/spacing))-anchorY)*ease
    anchorScale+=((point?depth:2.06/spacing)-anchorScale)*ease
    const scale=anchorScale,x=100*anchorX,floor=anchorY
    const altitude=(1-ground)*(.102+(slow?0:.007*Math.sin(2.3*t)))
