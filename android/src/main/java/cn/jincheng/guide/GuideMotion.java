@@ -49,6 +49,35 @@ final class GuideMotion {
     boolean waiting(){return sample!=0&&!gliding&&blink>=580;}
     private long footprintTime;
     private double anchorDx,anchorDz;
+    private long nearUntil,nextNear,baselineTime;
+    private double baselineGap;
+    private boolean noticed;
+
+    // GroundTrace and place() share an anchor-relative metre frame, even
+    // across anchor replacement. A flying guide has no fixed footpoint.
+    private boolean closeGlance(long t,double turn,int cue,boolean straight,boolean reduced){
+        if(gliding)noticed=false;
+        boolean window=blink>=6500&&(blink<15500||blink>=26000);
+        double dx=anchorDx-centerX,dz=anchorDz-centerZ;
+        double gap=Math.hypot(dx,dz);
+        if(!walking||!spring||!hasWalked||!window||!straight||cue==QUIET||cue==LAKE||
+                reduced||Math.abs(turn)>4||footprintTime==0||t-footprintTime>180||
+                !(gap>1.55&&gap<3.25)||dx*Math.sin(course())-dz*Math.cos(course())<gap*.95){
+            baselineTime=nearUntil=0;
+            return false;
+        }
+        if(nearUntil>t)return true;
+        if(noticed||t<nextNear||look>0||lakeStop||blink>=LONG_PAUSE&&greeting>0)return false;
+        if(baselineTime==0||t-baselineTime>3600||gap>baselineGap+.10){
+            baselineGap=gap;baselineTime=t;
+        }
+        if(t-baselineTime<650||baselineGap-gap<.21||gap>2.45)return false;
+        nearUntil=t+1340;
+        nextNear=t+45000;
+        noticed=true;
+        nextSettle=Math.max(nextSettle,t+15000);
+        return true;
+    }
     float footX,footZ;
     // Measure the commanded footpoint relative to the AR anchor. Camera sway
     // and compass drift must not move a planted guide at a standstill.
@@ -92,7 +121,7 @@ final class GuideMotion {
     }
     private static final long LAND=600;
     void configure(boolean walk,boolean springModel){
-        introduced=lakeSeen=false;nextInvitation=nextSettle=0;
+        introduced=lakeSeen=false;nextInvitation=nextSettle=nextNear=0;
         walking=walk;spring=springModel;reset();
     }
     // The spring model has a separate shoe-contact cycle. Other spirits
@@ -139,6 +168,7 @@ final class GuideMotion {
             stride=travel=blink=0;gliding=shifted=false;stableRest=0;azimuth=heading;
             spacing=2.25;footSpeed=greeting=nod=0;hasWalked=false;
             lakeStop=false;lakePhase=0;
+            baselineTime=nearUntil=0;noticed=false;
             centerX=(float)x;centerZ=(float)z;
         }
         long dt=t-sample;
@@ -187,6 +217,7 @@ final class GuideMotion {
             checking=blink>=LONG_PAUSE+580&&blink<LONG_PAUSE+3850&&stableRest>=12000&&
                 (t>=nextSettle||greeting>0);
         }
+        if(closeGlance(t,turn,cue,straight,reduced))checking=true;
         double duration=checking?840:gliding?-(470-Math.min(165,pace*140)):-830;
         if(gliding)hasWalked=true;
         // One invitation per stop. Never wave on first acquiring the ground.

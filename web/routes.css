@@ -49,3 +49,10 @@ body main.camera #sprite.leading{transform:translateX(-50%) scale(var(--pace-sca
 #hunt .fexamples svg{display:none}
 @media(max-height:730px){#hunt .fgap{top:8px;font-size:10px}}
 @media(max-width:360px){#hunt .fexamples button{font-size:12px}#hunt .fgap{left:8px;padding-inline:7px}#hunt .fstage .ftype{right:8px;padding-inline:9px}}
+#hunt .fstage button.fgap,#hunt .fstage button.ftype{pointer-events:auto;z-index:3;min-height:34px;top:10px;border:1px solid #ffffff60;background:#163c42d9;color:white;cursor:pointer}
+#hunt .fstage button.fgap:disabled,#hunt .fstage button.ftype:disabled{cursor:default}
+#hunt .fstage .fpilot canvas,main:not(.camera) #sprite canvas{transition:filter .65s ease}
+#hunt [data-light=dawn] .fpilot canvas,main[data-light=dawn]:not(.camera) #sprite canvas{filter:sepia(.10) saturate(.93) brightness(1.055)}
+#hunt [data-light=dusk] .fpilot canvas,main[data-light=dusk]:not(.camera) #sprite canvas{filter:sepia(.19) saturate(1.22) brightness(.97) drop-shadow(1px 0 4px #ffe0a85e)}
+#hunt [data-light=night] .fpilot canvas,main[data-light=night]:not(.camera) #sprite canvas{filter:brightness(.88) saturate(.83) hue-rotate(-16deg) drop-shadow(0 0 7px #d7e9ff85)}
+@media(max-height:730px){#hunt .fstage button.ftype,#hunt .fstage button.fgap{top:4px;min-height:31px}}

@@ -281,6 +281,37 @@ public class DirectionTest {
             else if(trial.equals("weak")||trial.equals("restart"))check(first!=0&&last<4750);
             else check(first==0);
         }
+        for(int dt:new int[]{16,33,65})for(String trial:new String[]{"close","away","drift","turn","weak","still","other","fly","missing","restart","lost"}){
+            GuideMotion g=new GuideMotion();
+            boolean walk=!trial.equals("fly"),reduced=trial.equals("still");
+            g.configure(walk,!trial.equals("other"));
+            int first=0,last=0,peak=0;
+            float plantedZ=0;
+            for(int t=1;t<17500;t+=dt){
+                double displacement=Math.max(0,Math.min(1700,t-10600))*.00017;
+                if(trial.equals("away"))displacement*=-1;
+                if(trial.equals("drift"))displacement=.025*Math.sin(.005*t);
+                if(trial.equals("restart")&&t>12400)displacement+=(t-12400)*.0007;
+                double z=-Math.min(t,2750)*.00095-displacement;
+                int cue=trial.equals("weak")||trial.equals("lost")&&t>=12400?GuideMotion.QUIET:GuideMotion.WAVE;
+                int raw=g.glide(t,0,z,0,reduced,cue,!trial.equals("turn"));
+                if(walk&&!trial.equals("missing")){
+                    float origin=t<11000?0:.35f;
+                    check(g.place(t,0,origin,0,origin+g.centerZ-g.lead,reduced));
+                    if(t<10600)plantedZ=g.footZ;
+                    else if(!trial.equals("restart"))check(Math.abs(g.footZ-origin-plantedZ)<.0001);
+                }
+                if(t>=10500&&raw>=30&&raw<=41){
+                    if(first==0)first=t;
+                    last=t;peak=Math.max(peak,raw);
+                }
+                if(t>=10500&&!trial.equals("restart"))check(raw<79);
+            }
+            if(trial.equals("close"))check(first>11600&&peak==41&&last-first>2000&&last-first<2300);
+            else if(trial.equals("restart")||trial.equals("lost"))check(first>0&&last<13200);
+            else if(trial.equals("other"))check(first>11000&&last-first>3200); // independent idle cycle
+            else check(first==0);
+        }
         check(GuideMotion.foreground(1000,2));
         check(!GuideMotion.foreground(0,2)&&!GuideMotion.foreground(1900,2));
         check(!GuideMotion.foreground(2500,2)&&!GuideMotion.foreground(1000,Float.NaN));

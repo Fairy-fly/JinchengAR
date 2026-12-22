@@ -11,7 +11,7 @@ args=parser.parse_args()
 pairs=[]
 def pose(n):
  return args.source/('0' if n>0 else 'rear/0')/f'{abs(n)}.webp'
-for count,sign,size in [(242,-1,(384,512)),(458,1,(480,640))]:
+for count,sign,size in [(274,-1,(384,512)),(458,1,(480,640))]:
  margins=[]
  for i in range(1,count+1):
   p=pose(i*sign)
@@ -28,7 +28,7 @@ for a,b in [(-13,-18),(-58,-66),(-70,-78),(-30,-41),(-41,-159),(1,80),(1,150),(1
  change=ImageStat.Stat(diff).mean[3]
  print(a,b,round(change,2))
  assert change>.4,(a,b,'check rig and camera')
-for start,end in [(41,143),(41,174),(13,175),(13,198),(41,199),(41,230),(41,231),(1,242)]:
+for start,end in [(41,143),(41,174),(13,175),(13,198),(41,199),(41,230),(41,231),(1,242),(1,243),(1,274)]:
  diff=ImageChops.difference(Image.open(pose(-start)),Image.open(pose(-end)))
  change=ImageStat.Stat(diff).mean[3]
  print('join',start,end,round(change,2))

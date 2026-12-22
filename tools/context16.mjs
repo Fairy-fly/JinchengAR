@@ -81,3 +81,22 @@ for(let s=0;s<10;s++){
 assert.deepEqual(actions,['introduce','introduce','skirt','lake'])
 assert.notEqual(state.nearbySight(state.pos,lake.bearing+180,campus.sights),lake.name)
 console.log('Right bank and reversed direction passed',lake.name)
+
+{
+ let ms=0
+ const seen=[],home={Date:{now:()=>ms},resumeGPS:false,locating:false,silence(){},stopCamera(){},stopGps(){},draw(){},
+  $:()=>null,mode:'home',live:false,document:{},dialog:{},cfg:{who:0},low:false,spirit:{},play:x=>seen.push(x)}
+ for(const [start,end] of [['let awayAt=',"document.addEventListener('visibilitychange'"],['function arrivalGesture','function advance('],['function campusLight','window.campusLight=']]){
+  const index=src.indexOf(start)
+  vm.runInNewContext(src.slice(index,src.indexOf(end,index)),home)
+ }
+ function back(seconds){home.leave();ms+=seconds*1000;home.resume();home.resume()}
+ back(11);assert.equal(seen.length,0)
+ back(12);back(20);assert.deepEqual(seen,['reunion'])
+ home.mode='walk';back(125);home.mode='home';back(1800)
+ home.document.hidden=true;back(13);home.document.hidden=false;back(13)
+ assert.deepEqual(seen,['reunion','reunion'])
+ assert.deepEqual([4,5,9,17,20].map(h=>home.campusLight(h)),['night','dawn','day','dusk','night'])
+ assert.deepEqual(['东园16栋','杏岛餐厅','体育馆','图书馆'].map(n=>home.arrivalGesture(n,0)),['reunion','joy','wave','welcome'])
+ console.log('Reunion timing, lighting and destination gestures passed')
+}

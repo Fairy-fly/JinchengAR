@@ -8,7 +8,7 @@
 
 <img src="docs/QR.png" width="184" alt="扫码打开校园导览">
 
-**[0.18.0 湖畔与抵达 · 交互预览](https://fairy-fly.github.io/JinchengAR/?v=0180#flight)** · [操作说明](docs/UPDATE-0.18.0.md) · [录屏](https://github.com/Fairy-fly/JinchengAR/releases/download/v0.18.0/flight.mp4)
+**[0.19.0 重逢与晨昏 · 交互预览](https://fairy-fly.github.io/JinchengAR/?v=0190#flight)** · [操作说明](docs/UPDATE-0.19.0.md) · [录屏](https://github.com/Fairy-fly/JinchengAR/releases/download/v0.19.0/flight.mp4)
 
 **0.10.1**　导航只到建筑，教室号和会议室名仅用于查楼。
 
