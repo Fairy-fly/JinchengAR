@@ -31,3 +31,11 @@ body[data-travel=walk] main.camera #sprite.leading:before{content:'';position:ab
 #hunt .fstage[data-surface=aim]:after{content:'';position:absolute;inset:59% 20% 9%;border-radius:22px;border:1px dashed #fff;box-shadow:0 0 0 800px #092d344a;pointer-events:none}
 #hunt .fstage[data-surface=locked] .fpin{background:#12594e}
 #hunt .fstage[data-surface=lost] .fpin{background:#733b27}
+#hunt .fstage{height:clamp(310px,calc(100dvh - 333px - env(safe-area-inset-bottom) - env(safe-area-inset-top)),670px)}
+#hunt .fpad .pacebar{gap:4px;background:#e6ede6;border-radius:16px;padding:3px}
+#hunt .fpad .pacebar span{font-size:12px;color:#435e56;padding:0 7px;white-space:nowrap}
+#hunt .fpad .pacebar button{padding:0 3px;background:none;color:#365c53;font-size:14px;min-height:40px;border-radius:13px}
+#hunt .fpad .pacebar button[aria-pressed=true]{background:#fff;color:#0b5547;box-shadow:0 1px 4px #14332b26;font-weight:700}
+#hunt .fgap{position:absolute;bottom:13px;left:13px;padding:7px 11px;border-radius:12px;color:#fff;background:#142e33b8;font-size:12px;font-variant-numeric:tabular-nums;pointer-events:none}
+@media(max-height:730px){#hunt .fstage .ftype{top:8px;font-size:10px}#hunt .fstage .fstatus{top:40px;font-size:14px;padding:4px 12px}#hunt .fpad{gap:5px}#hunt .fpilot{height:53%}}
+body main.camera #sprite.leading{transform:translateX(-50%) scale(var(--pace-scale,.84))}
