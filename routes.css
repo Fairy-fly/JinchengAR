@@ -39,3 +39,6 @@ body[data-travel=walk] main.camera #sprite.leading:before{content:'';position:ab
 #hunt .fgap{position:absolute;bottom:13px;left:13px;padding:7px 11px;border-radius:12px;color:#fff;background:#142e33b8;font-size:12px;font-variant-numeric:tabular-nums;pointer-events:none}
 @media(max-height:730px){#hunt .fstage .ftype{top:8px;font-size:10px}#hunt .fstage .fstatus{top:40px;font-size:14px;padding:4px 12px}#hunt .fpad{gap:5px}#hunt .fpilot{height:53%}}
 body main.camera #sprite.leading{transform:translateX(-50%) scale(var(--pace-scale,.84))}
+#hunt .fstage .fbook{position:absolute;z-index:3;bottom:10px;right:12px;align-items:center;gap:6px;padding:0 13px;min-height:42px;border-radius:24px;color:#12493e;background:#fffdf2f5;border:1px solid #fff;box-shadow:0 2px 8px #0a342522;font-size:13px;font-weight:600}
+#hunt .fstage .fbook:not([hidden]){display:flex}
+#hunt .fstage .fbook:disabled{opacity:.58}
