@@ -254,6 +254,33 @@ public class DirectionTest {
                 }
             }
         }
+        double[] shore={-.001,.00014,.001,.00014,.001,.0003,-.001,.0003};
+        check(GuideMotion.lakeOnRight(shore,0,0,0,4));
+        check(!GuideMotion.lakeOnRight(shore,0,0,180,4));
+        check(!GuideMotion.lakeOnRight(shore,0,0,90,4));
+        check(!GuideMotion.lakeOnRight(shore,0,0,0,8));
+        check(!GuideMotion.lakeOnRight(shore,0,-.002,0,4));
+        for(boolean walk:new boolean[]{false,true})for(String trial:new String[]{"ok","quiet","weak","turn","still","other","restart"}){
+            GuideMotion g=new GuideMotion();
+            g.configure(walk,!trial.equals("other"));
+            int first=0,last=0,peak=0;
+            for(int t=1;t<10000;t+=33){
+                double z=-Math.min(t,2400)*.001;
+                if(trial.equals("restart")&&t>=4250)z-=(t-4250)*.001;
+                int cue=trial.equals("quiet")||trial.equals("weak")&&t>=4250?GuideMotion.QUIET:GuideMotion.LAKE;
+                int frame=g.glide(t,0,z,0,trial.equals("still"),cue,!trial.equals("turn"));
+                if(frame>=175){
+                    if(first==0){first=t;check(frame==175);}
+                    else check(t-last==33);
+                    last=t;peak=Math.max(peak,frame);
+                    check(frame<=198);
+                    if(walk)check(g.contactClip(frame,false)==frame);
+                }
+            }
+            if(trial.equals("ok"))check(peak==198&&last-first>=1750&&last-first<=1850);
+            else if(trial.equals("weak")||trial.equals("restart"))check(first!=0&&last<4750);
+            else check(first==0);
+        }
         check(GuideMotion.foreground(1000,2));
         check(!GuideMotion.foreground(0,2)&&!GuideMotion.foreground(1900,2));
         check(!GuideMotion.foreground(2500,2)&&!GuideMotion.foreground(1000,Float.NaN));

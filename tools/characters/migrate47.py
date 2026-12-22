@@ -8,6 +8,8 @@ rear (1–78), fly (403–458) and front (1–402), changing the first argument:
 Use walk for the 16-frame gait (54–69) and greet for the 40 reaction frames (79–118).
 Use present for the landmark gesture (119–142), bracketed by rear frame 41.
 Use tidy for 143–174 (quiet skirt brush), also bracketed by frame 41.
+Use scenes for 175–198 (lakeside, anchored at 13) and 199–230 (arrival, at 41).
+Use face for 231–242 (arrival 41 to frontal rest 1 without reversing).
 Use --source and --output for custom paths. Existing files under
 render/frames47/{rear/0,0} are preserved unless --replace is supplied.
 Use a new output directory after changing the rig, pose curves or material.
@@ -22,7 +24,7 @@ from mathutils import Vector, Euler, Matrix
 
 render_root = Path(__file__).resolve().parent / "render"
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("phase", choices=("rear", "walk", "fly", "front", "greet", "present", "tidy"))
+parser.add_argument("phase", choices=("rear", "walk", "fly", "front", "greet", "present", "tidy", "scenes", "face"))
 parser.add_argument("--source", type=Path, default=render_root / "Spring-4.7.blend")
 parser.add_argument("--output", type=Path, default=render_root / "frames47")
 parser.add_argument("--replace", action="store_true")
@@ -212,6 +214,60 @@ def tidy(n):
   key.value=value
   key.keyframe_insert(data_path='value',frame=n)
 
+def face(n):
+ rear(1)
+ u=(n-231)/11
+ def remain(start,end):return 1-smooth((u-start)/(end-start))
+ weight=remain(0,1)
+ center=cam@Vector((0,0,-Vector((0,-6,.36)).length))
+ s.camera.matrix_world=Matrix.Translation(center)@Matrix.Rotation((2.1-pi)*weight,4,'Z')@Matrix.Translation(-center)@cam
+ delta('Chest',0,0,-14*remain(.04,.98))
+ look=remain(0,.9)
+ delta('Head',-3*look+1.2*sin(pi*u)**2,2*look,-24*look)
+ for side,sign in [('L',-1),('R',1)]:
+  delta('Curl'+side,0,0,sign*4*remain(.15,1))
+  delta('Hem'+side,0,0,2*sin(2*pi*u)*sin(pi*u)**2)
+
+def scene_pose(n):
+ lake=n<199
+ u=(n-174)/25 if lake else (n-198)/33
+ def arc(a,b,c,d):
+  return smooth((u-a)/(b-a))*smooth((d-u)/(d-c))
+ # Ease the head ahead of the shoulders. Hold the horizon briefly before
+ # following the waterline back down with a small nod.
+ gaze=arc(0,.34,.54,.94)
+ follow=arc(.06,.42,.61,1)
+ dip=arc(.39,.57,.62,.86)
+ hand=arc(.09,.46,.64,.95)
+ if lake:
+  rear(30+7.8*arc(.01,.38,.59,.99))
+  delta('Head',-5*gaze+8*dip,4*follow,10*gaze-7*(gaze-follow))
+  delta('Chest',-2*follow,1.4*follow,4*follow)
+ else:
+  rear(41)
+  delta('Head',-5*gaze+10*dip,-6*follow,-13*gaze+9*hand)
+  delta('Chest',-2*follow+4*dip,-3*follow,-16*follow)
+  # Rotate the wrist last; soften the elbow before the fingers close.
+  rotate_arm([arc(.04,.35,.62,.91),hand,arc(.17,.49,.68,.995)],
+             [12,-63+6*dip,-8+14*arc(.35,.53,.62,.83)])
+ for side,sign in [('L',1),('R',-1)]:
+  lag=arc(.13,.44,.69,1)
+  sweep=sin(2*pi*(u-.12))*lag
+  delta('Curl'+side,3*dip+2*sweep,sign*2*lag,6*sweep)
+  delta('Hem'+side,1.4*lag,sign*1.7*lag,3.5*sweep)
+ for key,base,raised in expressions:
+  value=base
+  if key.name.startswith('分节 · '):
+   t=[.05,0,.022,.047,.08]['拇食中环小'.index(key.name[-1])]
+   value+=(.36 if lake else .95)*arc(.22+t,.43+t,.61+t,.91+t)
+   if not lake:value-=.55*arc(.08+t,.175+t,.22+t,.36+t)
+  elif key.name=='含笑':value+=(1-base)*(.62 if lake else 1)*arc(.12,.41,.71,.98)
+  elif key.name=='扬眉':value+=.42*arc(.015,.22,.36,.59)
+  elif key.name=='合':value+=(1-base)*(.88 if lake else .96)*arc(.46,.55,.58,.66)
+  elif not lake:value+=(raised-base)*hand
+  key.value=value
+  key.keyframe_insert(data_path='value',frame=n)
+
 def greeting(n):
  # Both sequences begin and end in the exact planted over-shoulder pose.
  rear(41)
@@ -261,11 +317,11 @@ s.render.use_file_extension=True
 s.render.threads_mode='FIXED'
 s.render.threads=8
 b.context.preferences.edit.use_global_undo=False
-if args.phase in ('rear','walk','greet','present','tidy'):
+if args.phase in ('rear','walk','greet','present','tidy','scenes','face'):
  (D/'rear/0').mkdir(parents=True,exist_ok=True)
  s.render.resolution_x=384;s.render.resolution_y=512
  arm=[];expressions=[]
- if args.phase in ('greet','present','tidy'):
+ if args.phase in ('greet','present','tidy','scenes'):
   s.frame_set(81)
   arm=[(rig.pose.bones[name],rig.pose.bones[name].rotation_quaternion.copy()) for name in ('UpperArmL','ForearmL','PalmL')]
   raised=[(key,key.value) for o in s.objects if getattr(o.data,'shape_keys',None)
@@ -282,11 +338,15 @@ if args.phase in ('rear','walk','greet','present','tidy'):
  s.camera.rotation_mode='QUATERNION'
  if args.phase=='greet':s.frame_start,s.frame_end=79,118
  if args.phase=='tidy':s.frame_start,s.frame_end=143,174
+ if args.phase=='scenes':s.frame_start,s.frame_end=175,230
+ if args.phase=='face':s.frame_start,s.frame_end=231,242
  if args.phase=='present':s.frame_start,s.frame_end=119,142
  for n in range(s.frame_start,s.frame_end+1):
   if args.phase=='greet':greeting(n)
   elif args.phase=='present':present(n)
   elif args.phase=='tidy':tidy(n)
+  elif args.phase=='scenes':scene_pose(n)
+  elif args.phase=='face':face(n)
   else:rear(n)
   for bone in rig.pose.bones:
    bone.keyframe_insert(data_path='rotation_quaternion',frame=n)

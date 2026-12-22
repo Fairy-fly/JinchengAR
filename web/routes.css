@@ -36,12 +36,16 @@ body[data-travel=walk] main.camera #sprite.leading:before{content:'';position:ab
 #hunt .fpad .pacebar span{font-size:12px;color:#435e56;padding:0 7px;white-space:nowrap}
 #hunt .fpad .pacebar button{padding:0 3px;background:none;color:#365c53;font-size:14px;min-height:40px;border-radius:13px}
 #hunt .fpad .pacebar button[aria-pressed=true]{background:#fff;color:#0b5547;box-shadow:0 1px 4px #14332b26;font-weight:700}
-#hunt .fgap{position:absolute;bottom:13px;left:13px;padding:7px 11px;border-radius:12px;color:#fff;background:#142e33b8;font-size:12px;font-variant-numeric:tabular-nums;pointer-events:none}
+#hunt .fgap{position:absolute;top:15px;left:13px;padding:6px 11px;border-radius:22px;color:#fff;background:#142e33b8;font-size:12px;font-variant-numeric:tabular-nums;pointer-events:none}
+#hunt .fstage .ftype{left:auto;right:13px;transform:none}
 @media(max-height:730px){#hunt .fstage .ftype{top:8px;font-size:10px}#hunt .fstage .fstatus{top:40px;font-size:14px;padding:4px 12px}#hunt .fpad{gap:5px}#hunt .fpilot{height:53%}}
 body main.camera #sprite.leading{transform:translateX(-50%) scale(var(--pace-scale,.84))}
-#hunt .fstage .fexamples:not([hidden]){display:flex;position:absolute;z-index:3;bottom:10px;right:10px;gap:6px}
-#hunt .fexamples button{display:flex;align-items:center;gap:5px;padding:0 10px;min-height:42px;border-radius:24px;color:#12493e;background:#fffdf2f5;border:1px solid #fff;box-shadow:0 2px 8px #0a342522;font-size:13px;font-weight:600;white-space:nowrap}
+#hunt .fstage .fexamples:not([hidden]){display:grid;grid-template-columns:repeat(3,1fr) 1.16fr;position:absolute;z-index:3;bottom:9px;inset-inline:9px;gap:5px}
+#hunt .fexamples button{display:flex;align-items:center;justify-content:center;padding:0;min-height:42px;border-radius:16px;color:#12493e;background:#fffdf2f5;border:1px solid #fff;box-shadow:0 2px 8px #0a342522;font-size:13px;font-weight:600;white-space:nowrap}
+#hunt .fexamples .flake{color:#205978;background:#e5f8fffa}
+#hunt .fexamples .farrive{color:#805621;background:#fff5dcfa}
 #hunt .fexamples .fskirt{color:#813f50;background:#fff2f1fa}
-#hunt .fexamples button:disabled{opacity:.58}
-@media(max-width:380px){#hunt .fexamples svg{display:none}#hunt .fexamples button{padding:0 8px}#hunt .fgap{left:8px;padding-inline:7px}}
-@media(max-width:335px){#hunt .fexamples button{font-size:12px;padding:0 6px}#hunt .fgap{font-size:11px}}
+#hunt .fexamples button:disabled{opacity:.65}
+#hunt .fexamples svg{display:none}
+@media(max-height:730px){#hunt .fgap{top:8px;font-size:10px}}
+@media(max-width:360px){#hunt .fexamples button{font-size:12px}#hunt .fgap{left:8px;padding-inline:7px}#hunt .fstage .ftype{right:8px;padding-inline:9px}}

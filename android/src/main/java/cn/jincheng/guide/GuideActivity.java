@@ -27,6 +27,8 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
     private Direction.Leg leg;
     private volatile long fixAt;
     private volatile int invitation;
+    private double[][] lakes;
+    private int lastLake=-1;
     private long lastSample;
     private volatile float course;
     private boolean warned,turnSoon;
@@ -53,6 +55,21 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         }
         leg=new Direction.Leg(lat,lng,packet.getDouble("progress"),packet.getDouble("end"),
                 bearing,getIntent().getFloatExtra("distance",0));
+        JSONArray rings=packet.optJSONArray("lakes");
+        if(rings!=null&&rings.length()<=8){
+            lakes=new double[rings.length()][];
+            for(int i=0;i<lakes.length;i++){
+                JSONArray ring=rings.optJSONArray(i);
+                if(ring==null||ring.length()<3||ring.length()>128)continue;
+                double[] outline=lakes[i]=new double[ring.length()*2];
+                for(int j=0;j<ring.length();j++){
+                    JSONArray point=ring.optJSONArray(j);
+                    if(point==null){lakes[i]=null;break;}
+                    outline[2*j]=point.optDouble(0);
+                    outline[2*j+1]=point.optDouble(1);
+                }
+            }
+        }
         locations=getSystemService(LocationManager.class);
     }
     private boolean subscribe(){
@@ -82,12 +99,22 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
             fail("即将"+ahead+"，请停稳查看地图和现场标志");return;
         }
         if(state!=Direction.Leg.GOOD){
+            lastLake=-1;
             fixAt=0;turnSoon=false;hideGuidance();
             routeTitle.setText("定位偏移 · 暂停方向提示");
             return;
         }
         course=(float)leg.bearing;
-        invitation=GuideMotion.invitationFor(!landmark.isEmpty(),leg.turn,leg.remaining,l.getAccuracy());
+        int lake=-1;
+        if(lakes!=null&&leg.turn==0&&leg.remaining>=42){
+            for(int i=0;i<lakes.length;i++){
+                if(lakes[i]!=null&&GuideMotion.lakeOnRight(lakes[i],l.getLatitude(),l.getLongitude(),
+                        leg.bearing,l.getAccuracy())){lake=i;break;}
+            }
+        }
+        invitation=lake>=0&&lastLake==lake&&fixAt!=0&&t-fixAt<=3000?GuideMotion.LAKE:
+            GuideMotion.invitationFor(!landmark.isEmpty(),leg.turn,leg.remaining,l.getAccuracy());
+        lastLake=lake;
         fixAt=t;
         turnSoon=leg.turn!=0&&leg.remaining<=(turnSoon?26:22);
         if(turnSoon&&!warned&&stopped){

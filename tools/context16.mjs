@@ -13,15 +13,16 @@ const campus=state.scenery(lines,shapes)
 assert.ok(campus.junctions.length>0)
 assert.ok(campus.sights.length>=10)
 // Find a straight stretch on the bundled campus network with a landmark ahead.
-function sample(){
+function sample(water=false){
  for(const [a,b] of lines){
   const from={lat:a[0],lng:a[1]},to={lat:b[0],lng:b[1]}
   const {distance,bearing}=vector(from,to)
   for(let i=12;i<distance;i++){
    const point=s=>({lat:a[0]+(b[0]-a[0])*(i+s-9)/distance,lng:a[1]+(b[1]-a[1])*(i+s-9)/distance})
    if(campus.junctions.some(j=>vector(point(9),j).distance<31))continue
-   const name=state.nearbySight(point(9),bearing,campus.sights)
-   if(name&&state.nearbySight(point(8),bearing,campus.sights)===name)return {point,name,bearing}
+   const at=s=>state.nearbySight({...point(s),accuracy:5},bearing,campus.sights)
+   const name=at(9)
+   if(name&&name.endsWith('湖')===water&&at(8)===name&&at(7)===name)return {point,name,bearing}
   }
  }
  throw Error('No observable landmarks')
@@ -70,3 +71,13 @@ stop(491,17)
 stop(590,18)
 assert.deepEqual(actions,['introduce','introduce','skirt'])
 console.log('One hem gesture after walking, shared cooldown and safety gates passed')
+const lake=sample(true)
+state.marker={moving:true,pace:1}
+for(let s=0;s<10;s++){
+ state.pos={...lake.point(s),time:(700+s)*1000,accuracy:5}
+ state.guidance={bearing:lake.bearing,distance:70,remaining:90,progress:s}
+ state.noticeScenery(true)
+}
+assert.deepEqual(actions,['introduce','introduce','skirt','lake'])
+assert.notEqual(state.nearbySight(state.pos,lake.bearing+180,campus.sights),lake.name)
+console.log('Right bank and reversed direction passed',lake.name)

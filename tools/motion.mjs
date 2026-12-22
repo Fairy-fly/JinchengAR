@@ -194,6 +194,36 @@ for(const mode of ['walk','fly']){
  g.destroy()
 }
 console.log('Hem poses, planted feet and early/late interruptions passed')
+for(const mode of ['walk','fly']){
+ const g=createSpirit({append(){}},0)
+ g.setTravelMode(mode)
+ for(const [cue,first,count] of [['lake',175,24],['welcome',199,32]]){
+  g.setPace(1);g.play('lead');run(105)
+  g.setPace(0);g.play(cue)
+  const poses=new Set()
+  for(let k=0;k<420;k++){
+   run(1)
+   const n=-Number(data.frame)
+   if(cue==='welcome'&&poses.size===count&&n>0)assert(n>=230,'unnecessary rear turn after arrival')
+   if(n>=first&&n<first+count){poses.add(n);assert.equal(+data.ground,1)}
+  }
+  assert.equal(poses.size,count,cue)
+  assert.equal(data.lakeside,'0')
+  assert.equal(data.welcoming,'0')
+  assert.equal(data.action,cue==='lake'?'wait':'idle')
+ }
+ g.play('lake')
+ for(let k=0;k<200&&+data.frame!==-186;k++)run(1)
+ assert.equal(+data.frame,-186)
+ g.play('welcome')
+ for(let k=0;k<220&&+data.frame!==-214;k++)run(1)
+ assert.equal(+data.frame,-214)
+ g.setPace(1);g.play('bankLeft');run(95)
+ assert.equal(data.welcoming,'0')
+ assert.equal(data.action,'walk')
+ g.destroy()
+}
+console.log('Lakeside, arrival, handover and interruption passed')
 
 const adaptive=createSpirit({append(){}},0)
 adaptive.setTravelMode('walk')

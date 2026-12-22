@@ -10,8 +10,13 @@ with sync_playwright() as pw:
   p.set_viewport_size({'width':w,'height':812})
   p.wait_for_timeout(200)
   gap=p.locator('.fgap').bounding_box()
-  button=p.locator('.fskirt').bounding_box()
-  assert gap['x']+gap['width']<=button['x'],(w,gap,button)
+  info=p.locator('.ftype').bounding_box()
+  assert gap['x']+gap['width']<=info['x'],(w,gap,info)
+  edge=0
+  for name in ['.flake','.farrive','.fskirt','.fbook']:
+   button=p.locator(name).bounding_box()
+   assert edge<=button['x'] and button['x']+button['width']<=w,(w,button)
+   edge=button['x']+button['width']
   print(w,'OK',flush=True)
  p.wait_for_timeout(7200)
  p.locator('.fstop').click()

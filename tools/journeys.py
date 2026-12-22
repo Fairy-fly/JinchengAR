@@ -5,7 +5,7 @@ with sync_playwright() as pw:
  for engine in (pw.chromium,pw.webkit):
   b=engine.launch(**({'channel':'chrome'} if engine.name=='chromium' else {}))
   p=b.new_page(viewport={'width':375,'height':812},is_mobile=True,has_touch=True)
-  p.set_default_timeout(6000)
+  p.set_default_timeout(20000)
   errors=[]
   p.on('pageerror',lambda e:errors.append(str(e)))
   p.goto(url)
@@ -35,6 +35,13 @@ with sync_playwright() as pw:
   assert '四维大楼' in text and all(k not in text for k in ['X305','单号','楼层','楼内','四维大楼 · 西区'])
   tap('walk')
   assert 'X305' not in p.evaluate("sessionStorage.getItem('journey')||''")
+  for _ in range(40):
+   if p.locator('[data-go=return]').count():break
+   tap('next')
+  p.wait_for_selector('#sprite canvas[data-expression="welcome"]')
+  assert '已确认到达' in p.locator('main').inner_text()
+  p.screenshot(path=dest/f'arrived-{engine.name}.png')
+  p.wait_for_selector('#sprite canvas[data-action="idle"]')
   assert not errors,errors
   print(engine.name,'3 journeys OK',flush=True)
   b.close()

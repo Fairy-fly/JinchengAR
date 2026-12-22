@@ -13,7 +13,26 @@ final class GuideMotion {
     private boolean gliding,walking,spring;
     private double stride,spacing,footSpeed;
     private double greeting,nod;
-    static final int QUIET=0, WAVE=1, INTRODUCE=2;
+    static final int QUIET=0, WAVE=1, INTRODUCE=2, LAKE=4;
+    private boolean lakeSeen,lakeStop,lakeExit;
+    private double lakePhase;
+    // The side glance faces screen right. Project the nearest point of each
+    // shoreline segment into camera-relative east/north coordinates.
+    static boolean lakeOnRight(double[] ring,double lat,double lng,double bearing,float accuracy){
+        if(ring.length<6||ring.length%2!=0||!(accuracy>0&&accuracy<=6))return false;
+        double scale=111195*Math.cos(Math.toRadians(lat)),a=Math.toRadians(bearing);
+        double best=Double.POSITIVE_INFINITY,right=0;
+        for(int i=0,j=ring.length-2;i<ring.length;j=i,i+=2){
+            double x=(ring[j+1]-lng)*scale,y=(ring[j]-lat)*111195;
+            double dx=(ring[i+1]-ring[j+1])*scale,dy=(ring[i]-ring[j])*111195;
+            if(!Double.isFinite(x+y+dx+dy))return false;
+            double f=Math.max(0,Math.min(1,-(x*dx+y*dy)/Math.max(.0001,dx*dx+dy*dy)));
+            x+=dx*f;y+=dy*f;
+            double d=Math.hypot(x,y);
+            if(d<best){best=d;right=x*Math.cos(a)-y*Math.sin(a);}
+        }
+        return best<28&&right>Math.max(accuracy+4,.78*best);
+    }
     private static final int SETTLE=3;
     private static final long LONG_PAUSE=19000;
     private long stableRest,nextSettle;
@@ -45,7 +64,7 @@ final class GuideMotion {
             // Shrinking the desired gap on slowdown must not pull the guide
             // backwards. Let the user close the gap by walking towards her.
             double forward=(dx-anchorDx)*Math.sin(course())-(dz-anchorDz)*Math.cos(course());
-            if(gliding && look==0 && length>.012 && forward>=-.01){
+            if(gliding && look==0 && lakePhase==0 && length>.012 && forward>=-.01){
                 double speed=Math.min(2.2,pace+Math.min(.72,2.7*length));
                 footSpeed+=(speed-footSpeed)*(1-Math.exp(-dt/135.0));
                 double distance=Math.min(.001*footSpeed*dt,(length-.012)*(1-Math.exp(-dt/86.0)));
@@ -61,7 +80,7 @@ final class GuideMotion {
         return true;
     }
     int contactClip(int previous,boolean reduced){
-        return gliding&&look==0&&!reduced?stepClip(stride):previous;
+        return gliding&&look==0&&lakePhase==0&&!reduced?stepClip(stride):previous;
     }
     static boolean foreground(int millimetres,float cameraDepth){
         return millimetres>=100 && millimetres<cameraDepth*1000-180;
@@ -73,7 +92,7 @@ final class GuideMotion {
     }
     private static final long LAND=600;
     void configure(boolean walk,boolean springModel){
-        introduced=false;nextInvitation=nextSettle=0;
+        introduced=lakeSeen=false;nextInvitation=nextSettle=0;
         walking=walk;spring=springModel;reset();
     }
     // The spring model has a separate shoe-contact cycle. Other spirits
@@ -119,6 +138,7 @@ final class GuideMotion {
             velocitySample=sample=t;eyeX=x;eyeZ=z;pace=look=velocity=roll=0;
             stride=travel=blink=0;gliding=shifted=false;stableRest=0;azimuth=heading;
             spacing=2.25;footSpeed=greeting=nod=0;hasWalked=false;
+            lakeStop=false;lakePhase=0;
             centerX=(float)x;centerZ=(float)z;
         }
         long dt=t-sample;
@@ -151,6 +171,18 @@ final class GuideMotion {
         stableRest=calm?stableRest+dt:0;
         long restPhase=spring?blink:blink%7650;
         boolean checking=restPhase>=580&&restPhase<3850;
+        if(gliding)lakeStop=false;
+        if(calm&&cue==LAKE&&!lakeSeen&&t>=nextInvitation&&blink>=580&&blink<850&&
+                stableRest>=440&&look==0){
+            lakeStop=lakeSeen=true;lakeExit=false;lakePhase=1;
+            nextInvitation=t+90000;
+            nextSettle=Math.max(nextSettle,nextInvitation);
+        }else if(lakePhase>0){
+            lakeExit|=!calm||cue!=LAKE;
+            lakePhase+=dt*(lakeExit?(lakePhase<13?-.06:.06):.013);
+            if(reduced||lakePhase<=0||lakePhase>=25)lakePhase=0;
+        }
+        if(lakeStop||lakePhase>0)checking=false;
         if(spring&&blink>=LONG_PAUSE){
             checking=blink>=LONG_PAUSE+580&&blink<LONG_PAUSE+3850&&stableRest>=12000&&
                 (t>=nextSettle||greeting>0);
@@ -158,7 +190,7 @@ final class GuideMotion {
         double duration=checking?840:gliding?-(470-Math.min(165,pace*140)):-830;
         if(gliding)hasWalked=true;
         // One invitation per stop. Never wave on first acquiring the ground.
-        int reaction=0;
+        int reaction=lakePhase>0?174+Math.max(1,Math.min(24,(int)Math.round(lakePhase))):0;
         if(spring&&hasWalked&&!reduced&&look==1){
             if(!gliding&&blink>=1510&&blink<1850&&greeting==0&&nod==0&&
                     cue!=QUIET&&t>=nextInvitation&&velocity==0){
