@@ -13,9 +13,12 @@ const pi=Math.PI
 const paces=[1,1.12,.95,.87,.92,.89]
 function journey(id,frame,canvas){
  let state='front',intent='face',phase=0,clock=0,speed=1,glanceIn=0,waiting=0,stalled=0,pending=0
+ let bank=0,roll=0,shift=0,bankTime=0,air=0,beat=0
  const name=()=>({go:'turn',back:'turnBack',stride:speed>1.16?'brisk':'walk',hold:'wait',peek:'lookBack',return:'resume',front:'idle'})[state]
  function switchTo(next,t=0){state=next;phase=t;canvas.dataset.action=name()}
  function request(mode){
+  bank=mode==='bankLeft'?-1:mode==='bankRight'?1:0
+  if(bank){mode='lead';bankTime=1.1}
   if(intent!==mode){pending=0;stalled=0}
   intent=mode
   if(mode==='lead'||mode==='brisk'){
@@ -30,6 +33,7 @@ function journey(id,frame,canvas){
   if(state==='back'&&mode!=='face')switchTo('go',phase)
   if(state==='go'&&mode==='face')switchTo('back',phase)
   if(mode==='face'&&state==='peek')switchTo('return',phase)
+  if((mode==='lead'||mode==='brisk')&&state==='peek'&&phase<10)switchTo('return',phase)
   if(state==='hold'&&mode==='check')glanceIn=0
  }
  // On cold mobile connections keep the current pose until the next frame
@@ -47,6 +51,14 @@ function journey(id,frame,canvas){
   if(pending)return awaitPose(pending,dt)
   if(state==='front')return 0
   const pace=paces[id],turn=dt*17*pace,step=dt*12*pace
+  // The torso leans into the bend before the centre of mass follows.
+  // The final turn frames ease the guide back to the front pose at rest.
+  bankTime-=dt
+  const moving=(intent==='lead'||intent==='brisk')&&state==='stride'
+  roll+=((moving&&bankTime>0?bank:0)-roll)*(-Math.expm1(-dt*7.5))
+  shift+=(roll-shift)*(-Math.expm1(-dt*4.9))
+  air+=((moving?1:0)-air)*(-Math.expm1(-dt*4.6))
+  beat+=dt*pace*(2.8+air*.65)
   let n=13,direction=1
   if(state==='go'||state==='back'){
    direction=state==='go'?1:-1
@@ -58,11 +70,20 @@ function journey(id,frame,canvas){
    clock-=dt
    if(clock<=0&&(intent==='lead'||intent==='brisk'))intent='wait'
    speed+=((intent==='brisk'?1.36:intent==='lead'?1:.78)-speed)*(1-Math.exp(-dt*6))
+   const before=phase
    phase+=step*speed
    canvas.dataset.action=name()
    n=14+Math.floor(phase)%16
-   if(intent!=='lead'&&intent!=='brisk'&&(phase>=16||intent==='face'||intent==='check'||clock>0)){
+   // Rear poses 14 and 22 share the neutral stance. Finish the current
+   // half-cycle on the closest neutral frame instead of snapping to rest.
+   if(intent!=='lead'&&intent!=='brisk'){
+    const neutral=Math.round(before/8)*8
+    const delta=neutral-before
+    phase=before+Math.sign(delta)*Math.min(Math.abs(delta),turn*1.2)
+    n=14+Math.round(phase)%16
+    if(Math.abs(phase-neutral)<.001){
     switchTo('hold');glanceIn=intent==='check'?0:1.25
+    }
    }else phase%=16
   }else if(state==='hold'){
    if(intent==='face')switchTo('back',12)
@@ -86,7 +107,16 @@ function journey(id,frame,canvas){
   for(let k=1;k<=9;k++)if(n+k*direction>0&&n+k*direction<=53)frame(-(n+k*direction))
   return pose
  }
- return {request,tick,active:()=>state!=='front',clear(){pending=stalled=0;intent='face';switchTo('front')}}
+ function pose(){
+  const blend=state==='front'?0:state==='go'||state==='back'?smooth(phase/12):1
+  const sway=Math.sin(beat*.57+id)*blend
+  return {
+   x:blend*shift*19+sway*3,
+   y:blend*(air*9+Math.sin(beat)*(3+air*2)+2*Math.sin(beat*1.73)),
+   angle:blend*roll*.139+sway*.012
+  }
+ }
+ return {request,tick,pose,active:()=>state!=='front',clear(){bank=roll=shift=air=beat=bankTime=pending=stalled=0;intent='face';switchTo('front')}}
 }
 
 
@@ -125,7 +155,7 @@ export function createSpirit(container,index=0){
   if(!resuming)afterGesture=''
   if(dead)return
   if(reduced()){name='idle';travel.clear();afterGesture=afterTurn=''}
-  if(['lead','brisk','wait','check'].includes(name)){
+  if(['lead','brisk','wait','check','bankLeft','bankRight'].includes(name)){
    afterTurn=afterGesture='';release=null;next='';hover=mirrored=false
    travel.request(name);wake();return
   }
@@ -220,13 +250,16 @@ export function createSpirit(container,index=0){
    if(lastDraw)return
    im=frame(1);if(!im.complete||!im.naturalWidth)return
   }
-  const key=[n,mirrored,action,gx.toFixed(2),gy.toFixed(2),action==='idle'?0:Math.round(life*30)].join('/')
+  const key=[n,mirrored,action,gx.toFixed(2),gy.toFixed(2),action==='idle'&&n>=0?0:Math.round(life*30)].join('/')
   if(key===lastDraw)return
   lastDraw=key;canvas.dataset.frame=n
   const air=action==='fly'?smooth(p*3)*smooth((1-p)*3):action==='land'?smooth(1-p):0
   const lift=air*(22+5*Math.sin(life*5))+(i&&action==='joy'?14*Math.sin(p*pi)**2:0)
   g.clearRect(0,0,480,640);g.save()
-  g.translate(240,320-lift);g.scale(mirrored?-1:1,1)
+  const pose=n<0?travel.pose():null
+  g.translate(240+(pose?.x||0),320-lift-(pose?.y||0))
+  if(pose)g.rotate(pose.angle)
+  g.scale(mirrored?-1:1,1)
   if(i&&air)g.rotate(Math.sin(life*3)*air*.035)
   g.translate(-240,-320);g.drawImage(im,0,0,480,640)
   if(n>=0){gaze(n,im);lights(p)}g.restore()
@@ -239,7 +272,7 @@ export function createSpirit(container,index=0){
   if(reduced()){
    mirrored=hover=false;next='';release=null;afterTurn=afterGesture='';if(travel.active())travel.clear()
    if(action!=='idle'||t)enter('idle')
-   gx=gy=0;draw(1,0);if(!lastDraw)wake();return
+   gx=gy=tx=ty=hold=0;draw(1,0);if(!lastDraw)wake();return
   }
   if(travel.active()){
    const image=travel.tick(dt)
@@ -250,8 +283,10 @@ export function createSpirit(container,index=0){
    }
    const name=afterTurn||'idle';afterTurn='';enter('idle');play(name,true)
   }
-  const ease=1-Math.exp(-dt*10)
-  gx+=((life<hold?tx:0)-gx)*ease;gy+=((life<hold?ty:0)-gy)*ease
+  // Follow quickly, then release fixation gently and let the eyes settle.
+  const focus=smooth((hold-life)/.45)
+  const ease=-Math.expm1(-dt*(focus?14:6))
+  gx+=(focus*tx-gx)*ease;gy+=(focus*ty-gy)*ease
   if(release){
    const r=release
    r.time+=dt
