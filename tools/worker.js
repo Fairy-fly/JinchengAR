@@ -1,15 +1,15 @@
 const CACHE='jcar-CACHE_TAG',files=/*paths*/
 const essential=files.filter(f=>!/^characters\/(?:rear\/)?\d\//.test(f)||f.endsWith('/1.webp'))
-// Preserve unchanged front poses and 0.9.2 travel frames. Preserve offline
+// Only characters 1–5 have unchanged poses. Preserve their offline
 // installations on upgrade without carrying forward scripts, data or pages.
-const previous=['jcar-b91bfdc3678f','jcar-504a0842f2a2','jcar-c7423eaaad97','jcar-d32e01542dd7','jcar-1839c53f20e6','jcar-766c99d3a615','jcar-d78c3422e331','jcar-e84b3dd12a76']
+const previous=['jcar-522a71f4585e','jcar-b91bfdc3678f','jcar-504a0842f2a2','jcar-c7423eaaad97','jcar-d32e01542dd7','jcar-1839c53f20e6','jcar-766c99d3a615','jcar-d78c3422e331','jcar-e84b3dd12a76']
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(CACHE)
  await c.addAll(essential.map(f=>new Request(f,{cache:'reload'})))
  const keys=await caches.keys(),legacy=previous.find(k=>k!==CACHE&&keys.includes(k))
  if(legacy){
   const old=await caches.open(legacy)
-  const queue=(await old.keys()).filter(r=>/\/characters\/(?:rear\/)?\d\/\d+\.webp$/.test(new URL(r.url).pathname))
+  const queue=(await old.keys()).filter(r=>/\/characters\/(?:rear\/)?[1-5]\/\d+\.webp$/.test(new URL(r.url).pathname))
   await Promise.all(Array.from({length:6},async()=>{
    while(queue.length){
     const request=queue.shift(),response=await old.match(request)
@@ -30,7 +30,7 @@ self.addEventListener('fetch',e=>{
  e.respondWith((async()=>{
  const c=await caches.open(CACHE),old=await c.match(path)
  if(old)return old
- const r=await fetch(e.request)
+ const r=await fetch(e.request,/^characters\/(?:rear\/)?0\//.test(relative)?{cache:'reload'}:{})
  if(r.ok&&r.type==='basic')await c.put(path,r.clone())
  return r
  })())

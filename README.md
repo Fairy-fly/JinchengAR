@@ -8,7 +8,7 @@
 
 <img src="docs/QR.png" width="184" alt="扫码打开校园导览">
 
-**[0.11.0 领飞交互预览](https://fairy-fly.github.io/JinchengAR/?v=0110#flight)** · [操作说明](docs/UPDATE-0.11.0.md) · [录屏](https://github.com/Fairy-fly/JinchengAR/releases/download/v0.11.0/flight.mp4)
+**[0.12.0 飞行与步行交互预览](https://fairy-fly.github.io/JinchengAR/?v=0120#flight)** · [操作说明](docs/UPDATE-0.12.0.md) · [录屏](https://github.com/Fairy-fly/JinchengAR/releases/download/v0.12.0/flight.mp4)
 
 **0.10.1**　导航只到建筑，教室号和会议室名仅用于查楼。
 
@@ -58,5 +58,3 @@ python -m http.server 8000 --directory web --bind 127.0.0.1
 ## 许可
 
 代码基于 [MIT](LICENSE)。花灵衍生自 [Fairy-fly 的四时花旅](https://github.com/Fairy-fly/FourSeasonsAR)，花灵及本项目原创沙盘美术按 [CC BY 4.0](web/characters/LICENSE-Art.txt) 使用，请保留[署名与改动说明](web/characters/CREDITS.txt)。校园地点依据项目方提供的《锦城之声》资料和校园示意图整理，原始截图不随项目发布。地理数据库 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，适用 [ODbL 1.0](web/data/OSM-LICENSE.txt)。第三方 SDK 沿用各自许可。
-
-

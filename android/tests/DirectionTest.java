@@ -106,6 +106,32 @@ public class DirectionTest {
             check(flight.glide(5501,30,-20,170,false)==14);
             check(flight.centerX==30&&flight.centerZ==-20);
         }
+        for(boolean spring:new boolean[]{true,false}){
+            GuideMotion walk=new GuideMotion();
+            walk.configure(true,spring);
+            int planted=spring?78:42,base=spring?54:14;
+            check(walk.projectedClip(700,true,0)==planted);
+            check(walk.projectedClip(2050,false,0)>=base&&walk.projectedClip(2050,false,0)<base+16);
+            for(int t=33;t<2400;t+=33){
+                int f=walk.glide(t,t*.0012,0,3,false);
+                if(t>650)check(f>=base&&f<base+16);
+                check(walk.lift==0&&walk.drift==0&&walk.lead==2.25f);
+                check(Math.abs(walk.bank)<2);
+            }
+            for(int t=2400;t<5400;t+=33)walk.glide(t,2.88,0,3,false);
+            check(walk.glide(5401,2.88,0,3,false)==41);
+            check(walk.glide(5433,2.88,0,3,true)==planted);
+            walk.reset();
+            check(walk.glide(5466,9,0,3,false)==planted);
+            walk.configure(false,spring);
+            if(spring){
+                check(walk.projectedClip(1000,false,17)==78);
+                check(walk.projectedClip(1300,false,17)==74);
+                check(walk.projectedClip(1599,false,17)==70);
+                check(walk.projectedClip(1600,false,17)==17);
+                check(walk.descent(1300,false)==.5f);
+            }
+        }
         System.out.println(checks+" direction checks passed");
     }
 }

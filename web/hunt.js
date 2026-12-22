@@ -64,13 +64,13 @@ function puzzle(){
  stop()
  const choices=[id,41,29, id===6?17:6].sort((a,b)=>P[a].x-P[b].x)
  const pin=(i,n)=>'<button data-h="answer'+i+'" class="hpin" style="left:'+P[i].x*100+'%;top:'+P[i].y*100+'%">'+(n+1)+'</button>'
- screen('map','<div class="hmap" style="background-image:url('+window.artURL('art/day.webp')+')">'+choices.map(pin).join('')+'</div>'+pad('<span class="hk">点选地图编号或下方地名</span><h2>'+clues[id][1]+'</h2><div class="hgrid">'+choices.map((i,n)=>btn('answer'+i,(n+1)+' · '+P[i].name)).join('')+'</div><p role="status"></p>'+btn(demo?'flight':'clue',demo?'重播领飞':'返回线索')))
+ screen('map','<div class="hmap" style="background-image:url('+window.artURL('art/day.webp')+')">'+choices.map(pin).join('')+'</div>'+pad('<span class="hk">点选地图编号或下方地名</span><h2>'+clues[id][1]+'</h2><div class="hgrid">'+choices.map((i,n)=>btn('answer'+i,(n+1)+' · '+P[i].name)).join('')+'</div><p role="status"></p>'+btn(demo?'flight':'clue',demo?'重播引路':'返回线索')))
 }
 async function studio(){
  stop()
  const token=epoch
- screen('studio','<div class="fstage"><canvas class="froad" width="720" height="930"></canvas><video playsinline muted hidden></video><div class="ftype">模拟街景 · 路线演示</div><div class="fstatus">准备起飞</div><div class="fshadow"></div><div class="ftrail"></div><div class="fpilot"></div></div>'+
-  '<div class="fpad"><div><button class="fwho">切换花灵</button><small>轻触花灵，召回身边</small></div><div><button class="fl">↰ 左转</button><button class="fstop hmain">停下等我</button><button class="fr">右转 ↱</button></div><div><button class="fcam">打开相机</button>'+btn('flight','回到沙盘')+'</div></div>')
+ screen('studio','<div class="fstage"><canvas class="froad" width="720" height="930"></canvas><video playsinline muted hidden></video><div class="ftype">模拟街景 · 路线演示</div><div class="fstatus">准备起飞</div><div class="fshadow"></div><div class="ftrail"></div><div class="fpilot" role="button" tabindex="0" aria-label="召回花灵"></div></div>'+
+  '<div class="fpad"><div><button class="fwho">切换花灵</button>'+window.travelOptions()+'</div><div><button class="fl">↰ 左转</button><button class="fstop hmain">停下等我</button><button class="fr">右转 ↱</button></div><div><button class="fcam">打开相机</button>'+btn('flight','回到沙盘')+'</div></div>')
  const host=q('.fpilot')
  try{
   const g=await window.makeGuide(host)
@@ -82,16 +82,16 @@ function flight(){
  stop();id=17
  const r=Campus.route(1,17),pts=r.points.map(([x,y])=>[x*1000,y*720]),d=pts.map((p,i)=>i?Math.hypot(p[0]-pts[i-1][0],p[1]-pts[i-1][1]):0)
  for(let i=1;i<d.length;i++)d[i]+=d[i-1]
- screen('flight','<div class="hmap" style="background-image:url('+window.artURL('art/day.webp')+')"><svg viewBox="0 0 1000 720"><polyline points="'+pts.join(' ')+'" fill="none" stroke="white" stroke-width="19"/><polyline points="'+pts.join(' ')+'" fill="none" stroke="#007e9b" stroke-linecap="round" stroke-width="11" stroke-dasharray="19 14"/><circle r="16" fill="#ffb43a" stroke="white" stroke-width="6"/></svg><div class="hguide"></div></div>'+pad('<div class="hk">01　模拟行程 · 严出门 → 图书馆</div><h2>准备出发</h2><p>演示沿沙盘路线自动行进。这里的积分与正式收藏分开。</p>'+btn('studio','体验领飞 · 街景与相机')+btn('pause','停下等我')+btn('map','下一步 · 解开图书馆线索','hmain')),'lead')
+ screen('flight','<div class="hmap" style="background-image:url('+window.artURL('art/day.webp')+')"><svg viewBox="0 0 1000 720"><polyline points="'+pts.join(' ')+'" fill="none" stroke="white" stroke-width="19"/><polyline points="'+pts.join(' ')+'" fill="none" stroke="#007e9b" stroke-linecap="round" stroke-width="11" stroke-dasharray="19 14"/><circle r="16" fill="#ffb43a" stroke="white" stroke-width="6"/></svg><div class="hguide"></div></div>'+pad('<div class="hk">01　模拟行程 · 严出门 → 图书馆</div><h2>准备出发</h2><p>演示沿沙盘路线自动行进。这里的积分与正式收藏分开。</p>'+btn('studio','体验引路 · 飞行与步行')+btn('pause','停下等我')+btn('map','下一步 · 解开图书馆线索','hmain')),'lead')
  const host=q('.hguide'),dot=q('circle'),pause=q('[data-h=pause]')
  let refresh=0,progress=0,prev=performance.now(),paused=false,act='',done=false
- pause.onclick=()=>{if(done)return flight();paused=!paused;pause.textContent=paused?'继续领飞':'停下等我'}
+ pause.onclick=()=>{if(done)return flight();paused=!paused;pause.textContent=paused?(window.travelMode()==='walk'?'继续步行':'继续领飞'):'停下等我'}
  function tick(now){
    if(!paused)progress=Math.min(1,progress+Math.min(65,now-prev)/14500)
    prev=now
    const s=progress*d.at(-1),i=Math.max(1,d.findIndex(v=>v>=s)),t=(s-d[i-1])/(d[i]-d[i-1]||1)
    const [x,y]=pts[i].map((v,j)=>pts[i-1][j]*(1-t)+v*t)
-   dot.setAttribute('cx',x);dot.setAttribute('cy',y);host.style.left=x/10+'%';host.style.top=y/7.2+'%'
+   dot.setAttribute('cx',x);dot.setAttribute('cy',y);host.style.left=x/10+'%';host.style.top=(y/7.2+4*(Number(host.querySelector("canvas")?.dataset.ground??0)))+"%"
    const turn=d[4]-s
    done=progress===1
    const next=done?'arrive':paused?'wait':turn<90&&turn>0?'bankLeft':'lead'

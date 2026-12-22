@@ -10,14 +10,48 @@ final class GuideMotion {
     private long sample,velocitySample,blink;
     private double eyeX,eyeZ,pace,look,azimuth,velocity,travel,roll;
     float centerX,centerZ;
-    private boolean gliding;
+    private boolean gliding,walking,spring;
+    private double stride;
+    private static final long LAND=600;
+    void configure(boolean walk,boolean springModel){
+        walking=walk;spring=springModel;reset();
+    }
+    // The spring model has a separate shoe-contact cycle. Other spirits
+    // retain their original locomotion frames, with the same ground projection.
+    private int stepClip(double phase){
+        return (spring?54:14)+(int)Math.floor(phase)%16;
+    }
+    private int planted(){return spring?78:42;}
+    float descent(long elapsed,boolean still){
+        if(still||!spring)return 0;
+        double u=Math.max(0,Math.min(1,(elapsed-STEP_START)/(double)LAND));
+        return (float)(1-u*u*(3-2*u));
+    }
+    int projectedClip(long elapsed,boolean still,int liveFrame){
+        if(!walking){
+            if(spring&&!still&&elapsed>=STEP_START&&elapsed<STEP_START+LAND)
+                return 70+Math.round(8*descent(elapsed,false));
+            if(elapsed>=STEP_START&&liveFrame>0)return liveFrame;
+            return frame(spring&&elapsed>=STEP_START+LAND?elapsed-LAND:elapsed,still);
+        }
+        if(still)return planted();
+        if(elapsed<STEP_START)return frame(elapsed,false);
+        if(liveFrame>0)return liveFrame;
+        long t=elapsed;
+        if(t<STEP_END)return stepClip(16*progress(t,false));
+        int rest=frame(t,false);
+        return rest>=42?planted():rest;
+    }
+    float approach(long elapsed,boolean still){
+        return progress(elapsed-(spring&&!walking?LAND:0),still);
+    }
     float drift,lift,lead,bank;
 
     /** Filter AR odometry independently of GPS. Ease out and reverse the glance on restart. */
     int glide(long t,double x,double z,double heading,boolean reduced){
         if(sample==0||t<=sample||t-sample>300){
             velocitySample=sample=t;eyeX=x;eyeZ=z;pace=look=velocity=roll=0;
-            travel=blink=0;gliding=false;azimuth=heading;
+            stride=travel=blink=0;gliding=false;azimuth=heading;
             centerX=(float)x;centerZ=(float)z;
         }
         long dt=t-sample;
@@ -47,6 +81,26 @@ final class GuideMotion {
         drift=reduced?0:(float)(.047*Math.sin(phase*.66));
         lift=reduced?.08f:(float)(.085+.034*Math.sin(phase)+.024*pace+.012*push);
         lead=reduced?2.5f:(float)(2.25+.36*pace);
+        if(walking){
+            // Feet stay on the tracking plane. Avoid translating the model
+            // when a user stops or starts by holding a constant lead distance.
+            lift=drift=0;lead=2.25f;
+            bank=gliding&&!reduced?(float)(.24*roll):0;
+            if(reduced)return planted();
+            if(look>0)return 30+(int)Math.round(11*look*look*(3-2*look));
+            if(gliding){
+                stride=(stride+dt*.016*Math.min(1.55,.43+.57*pace))%16;
+                return stepClip(stride);
+            }
+            // Complete the current half-step before the turn towards the user.
+            if(stride>0){
+                double rest=stride<=8?8:16;
+                stride+=dt*.014;
+                if(stride<rest)return stepClip(stride);
+                stride=0;
+            }
+            return planted();
+        }
         if(reduced)return 42;
         return look>0?30+(int)Math.round(11*look*look*(3-2*look)):14+(int)(travel/83%16);
     }

@@ -1,0 +1,34 @@
+"""Check all Spring 4.7 poses and optionally install a complete verified sequence."""
+from pathlib import Path
+from PIL import Image, ImageStat, ImageChops
+import argparse, shutil
+
+parser=argparse.ArgumentParser(description=__doc__)
+web=Path(__file__).resolve().parents[2]/'web/characters'
+parser.add_argument('source',type=Path,nargs='?',default=web)
+parser.add_argument('--install',action='store_true')
+args=parser.parse_args()
+pairs=[]
+def pose(n):
+ return args.source/('0' if n>0 else 'rear/0')/f'{abs(n)}.webp'
+for count,sign,size in [(78,-1,(384,512)),(458,1,(480,640))]:
+ margins=[]
+ for i in range(1,count+1):
+  p=pose(i*sign)
+  with Image.open(p) as im:
+   assert im.mode=='RGBA' and im.size==size,p
+   x,y,r,b=im.getchannel('A').point(lambda a:255 if a>32 else 0).getbbox()
+   margins.append(min(x,y,size[0]-r,size[1]-b))
+   pairs.append((p,web/p.relative_to(args.source)))
+ print(count,'frames, minimum margin',min(margins),'at',margins.index(min(margins))+1)
+ assert min(margins)>0
+# A rig still bound to its original action can silently yield identical frames.
+for a,b in [(-13,-18),(-58,-66),(-70,-78),(-30,-41),(1,80),(1,150),(1,247),(1,299),(1,355),(1,425)]:
+ diff=ImageChops.difference(Image.open(pose(a)),Image.open(pose(b)))
+ change=ImageStat.Stat(diff).mean[3]
+ print(a,b,round(change,2))
+ assert change>.4,(a,b,'check rig and camera')
+if args.install and args.source.resolve()!=web.resolve():
+ for src,dst in pairs:
+  shutil.copyfile(src,dst)
+ shutil.copyfile(pose(1),web/'0.webp')

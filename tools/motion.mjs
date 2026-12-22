@@ -50,21 +50,21 @@ function run(n){
 }
 for(let i=0;i<6;i++){
  const spirit=createSpirit({append(){}},i)
- spirit.play('lead');run(72)
+ spirit.play('lead');run(85)
  assert.equal(canvas.dataset.action,'walk')
  spirit.play('bankLeft');run(30)
  assert(angle<-.10)
  spirit.play('bankRight');run(1)
  assert(angle<-.06,'heading must not flip instantaneously')
  run(29);assert(angle>.10)
- spirit.play('wait');run(38)
+ spirit.play('wait');run(48)
  assert.equal(canvas.dataset.action,'wait')
  assert(Math.abs(angle)<.025)
  spirit.play('check');run(45)
  assert.equal(canvas.dataset.action,'lookBack')
- spirit.play('brisk');run(94)
+ spirit.play('brisk');run(112)
  assert.equal(canvas.dataset.action,'brisk')
- spirit.play('idle');run(90)
+ spirit.play('idle');run(110)
  assert.equal(canvas.dataset.action,'idle')
  spirit.setStill(true);spirit.play('bankLeft');run(1)
  assert.equal(canvas.dataset.action,'idle')
@@ -72,3 +72,40 @@ for(let i=0;i<6;i++){
  spirit.destroy()
 }
 console.log('Six guides passed turn reversal, banking, hold, glance, resume and reduced motion')
+
+const guide=createSpirit({append(){}},0)
+guide.setTravelMode('walk')
+for(let i=0;i<6;i++){
+ guide.setCharacter(i)
+ guide.play('lead');run(82)
+ assert.equal(canvas.dataset.travelMode,'walk')
+ const frames=new Set()
+ for(let k=0;k<103;k++){
+  run(1)
+  frames.add(-Number(canvas.dataset.frame))
+  assert.equal(+canvas.dataset.ground,1)
+ }
+ const base=i?14:54
+ assert.equal(frames.size,16)
+ assert([...frames].every(n=>n>=base&&n<base+16))
+ guide.play('lead');guide.setTravelMode('fly')
+ let ground=1
+ for(let k=0;k<50;k++){
+  run(1)
+  const current=+canvas.dataset.ground
+  assert(current<=ground&&ground-current<.08)
+  ground=current
+ }
+ assert.equal(ground,0)
+ guide.setTravelMode('walk');run(17)
+ const partial=+canvas.dataset.ground
+ assert(partial>0&&partial<1)
+ guide.setTravelMode('fly');run(1)
+ assert(Math.abs(+canvas.dataset.ground-partial)<.08)
+ guide.setTravelMode('walk');run(56)
+ assert.equal(+canvas.dataset.ground,1)
+ guide.play('wait');run(40)
+ assert.equal(canvas.dataset.action,'wait')
+}
+guide.destroy()
+console.log('Walk cycles, neutral foot transitions, mid-landing reversals and selection across six guides passed')

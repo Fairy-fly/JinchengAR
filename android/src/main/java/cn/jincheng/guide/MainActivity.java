@@ -25,6 +25,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private PermissionRequest capture;
     private Intent guide;
     private int asking,character;
+    private boolean walkGuide;
     private final Haptics haptics=new Haptics();
     private String landmark="";
     private String flight;
@@ -174,6 +175,9 @@ public final class MainActivity extends Activity implements LocationListener {
                 reduced=still;vibrate=feedback;
             });
         }
+        @JavascriptInterface public void setTravelMode(String mode){
+            if("walk".equals(mode)||"fly".equals(mode))runOnUiThread(()->walkGuide="walk".equals(mode));
+        }
         @JavascriptInterface public void prepareFlight(String json){
             runOnUiThread(()->flight=json!=null&&json.length()<=145000?json:null);
         }
@@ -190,7 +194,7 @@ public final class MainActivity extends Activity implements LocationListener {
                 }
                 guide=new Intent(MainActivity.this,GuideActivity.class).putExtra("bearing",(float)Direction.wrap(bearing))
                     .putExtra("landmark",cue).putExtra("flight",route).putExtra("reduced",reduced).putExtra("haptics",vibrate)
-                    .putExtra("distance",(float)distance).putExtra("character",character).putExtra("label",label).putExtra("declination",declination);
+                    .putExtra("distance",(float)distance).putExtra("character",character).putExtra("walk",walkGuide).putExtra("label",label).putExtra("declination",declination);
                 resolveRequests();
             });
         }

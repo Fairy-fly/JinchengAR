@@ -87,7 +87,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
             if(vibrate)haptics.cue(layer,"turn");
         }
         routeTitle.setTextColor(turnSoon?0xffffdea0:0xffb4f4da);
-        routeTitle.setText((turnSoon?"临近路口 · 约 ":"空间领飞 · 约 ")+Math.round(leg.remaining)+" 米后"+ahead+
+        routeTitle.setText((turnSoon?"临近路口 · 约 ":walking?"步行带路 · 约 ":"空间领飞 · 约 ")+Math.round(leg.remaining)+" 米后"+ahead+
                 (landmark.isEmpty()?"":" · "+landmark));
     }
     private boolean freshPosition(long now){
@@ -103,7 +103,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
     private final GuideMotion motion=new GuideMotion();
     private volatile boolean stopped;
     private volatile boolean reduced;
-    private boolean preferStill,vibrate;
+    private boolean preferStill,vibrate,walking;
     private PowerWatch power;
     private long animationStart,firstShown;
     private String landmark;
@@ -127,7 +127,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
             if(leg!=null&&stopped){
                 if(!freshPosition(now)||!currentHeading(now)||now-latestGuidance>600){
                     if(missingSince==0)missingSince=now;
-                    if(now-missingSince>11000){fail("追踪不稳，已暂停领飞，请查看地图");return;}
+                    if(now-missingSince>11000){fail("追踪不稳，已暂停引路，请查看地图");return;}
                 }else missingSince=0;
             }
             if(now-entered>limit){fail("方向核对已结束，请重新确认位置");return;}
@@ -159,7 +159,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         bearing=getIntent().getFloatExtra("bearing",0);
         String json=getIntent().getStringExtra("flight");
         if(json!=null){
-            try{parseRoute(json);}catch(Exception invalid){fail("当前路段无法领飞，请核对地图");return;}
+            try{parseRoute(json);}catch(Exception invalid){fail("当前路段无法引路，请核对地图");return;}
         }
         compass=new Compass(this,h->{});
         compass.declination=getIntent().getFloatExtra("declination",0);
@@ -174,6 +174,8 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         surface.setRenderer(this);
         root.addView(surface);
         int index=getIntent().getIntExtra("character",0);
+        walking=getIntent().getBooleanExtra("walk",false);
+        motion.configure(walking,index==0);
         landmark=getIntent().getStringExtra("landmark");
         if(landmark==null)landmark="";
         vibrate=getIntent().getBooleanExtra("haptics",true);
@@ -399,7 +401,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
             if(!ready&&now-firstShown>=900){
                 ready=true;
                 confirm.setEnabled(true);confirm.setAlpha(1);
-                confirm.setText(leg==null?"已核对，返回":"结束领飞");
+                confirm.setText(leg==null?"已核对，返回":walking?"结束带路":"结束领飞");
             }
             layer.present(xy,frame,false);
         });
@@ -470,12 +472,12 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         if(animationStart==0)animationStart=t;
         long elapsed=t-animationStart;
         boolean still=reduced;
-        int clip=GuideMotion.frame(elapsed,still);
+        int clip=motion.projectedClip(elapsed,still,0);
         float drift=0;
         if(leg!=null){
             int moving=motion.glide(t,eye.tx(),eye.tz(),Math.toDegrees(target),still);
             target=motion.course();
-            if(elapsed>=GuideMotion.STEP_START)clip=moving;
+            clip=motion.projectedClip(elapsed,still,moving);
             drift=motion.drift;
             while(ground.getSubsumedBy()!=null)ground=ground.getSubsumedBy();
             if(ground.getTrackingState()!=TrackingState.TRACKING||eye.ty()-p.ty()<.8||eye.ty()-p.ty()>2.2){
@@ -500,7 +502,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         cam.getProjectionMatrix(projection,0,.1f,20);
         cam.getViewMatrix(view,0);
         Matrix.multiplyMM(vp,0,projection,0,view,0);
-        float[] xy=new float[leg==null?17:19];
+        float[] xy=new float[20];
         for(int i=0;i<ARROW.length;i+=2){
             float right=ARROW[i],ahead=ARROW[i+1];
             if(!project(p.tx()+ahead*x-right*z,p.ty()+.02f,p.tz()+ahead*z+right*x)||
@@ -509,7 +511,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
             }
             xy[i]=point[0];xy[i+1]=point[1];
         }
-        float ahead=leg==null?.05f+.65f*GuideMotion.progress(elapsed,still):.05f+.21f*GuideMotion.progress(elapsed,still);
+        float ahead=leg==null?.05f+.65f*motion.approach(elapsed,still):.05f+.21f*motion.approach(elapsed,still);
         float fx=p.tx()+ahead*x-drift*z,fz=p.tz()+ahead*z+drift*x;
         if(!project(fx,p.ty(),fz)){waitFor("请重新对准前方地面");return;}
         xy[GuideLayer.FOOT_X]=point[0];
@@ -520,7 +522,9 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         h=Math.min(h,Math.min(xy[GuideLayer.FOOT_X],width-xy[GuideLayer.FOOT_X])*2.45f);
         if(h<height*.08f){waitFor("请重新对准前方地面");return;}
         xy[GuideLayer.HEIGHT]=h;
-        if(leg!=null){xy[17]=motion.lift;xy[18]=motion.bank;}
+        xy[17]=walking?0:(1-motion.descent(elapsed,still))*(leg==null?.085f:motion.lift);
+        xy[18]=leg==null?0:motion.bank;
+        xy[19]=walking?1:0;
         present(xy,clip,t);
     }
 }

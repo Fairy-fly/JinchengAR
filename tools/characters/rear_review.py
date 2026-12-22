@@ -15,14 +15,14 @@ for i in range(6):
   rows.append((x,y,384-x1,512-y1))
   if n in [1,7,13,41,18]:
    j=[1,7,13,41,18].index(n);a.thumbnail((198,264));im.paste(a,(i*198,j*264),a)
- assert len(rows)==53 and all(min(q)>15 for q in zip(*rows)),i
+ assert len(rows)==(53 if i else 78) and all(min(q)>15 for q in zip(*rows)),i
  print(i,len(rows),[min(q) for q in zip(*rows)])
 im.save(Path(tempfile.gettempdir())/'jc-rear.jpg',quality=94)
 from PIL import Image,ImageChops,ImageStat
 for i in range(6):
  root=D/str(i)
  a=Image.open(root/'13.webp')
- for j in [14,42]:
+ for j in ([14,42] if i else [42,54,78]):
   diff=ImageChops.difference(a,Image.open(root/f'{j}.webp'))
   # Device-dependent denoising may introduce a few rounding differences.
   assert max(ImageStat.Stat(diff).mean)<1,(i,j)

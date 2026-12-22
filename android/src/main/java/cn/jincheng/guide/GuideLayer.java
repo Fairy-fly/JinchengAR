@@ -63,16 +63,18 @@ final class GuideLayer extends View {
         paint.setStyle(Paint.Style.FILL);
         // A higher hover casts a lighter, broader contact shadow.
         float flight=xy.length>18?xy[17]:0;
-        float radius=h*(.15f+.18f*flight);
+        boolean walking=xy.length>19&&xy[19]==1;
+        float radius=h*((walking?.112f:.15f)+.18f*flight);
         paint.setColor(Color.argb((int)(88-235*flight),36,67,56));
         c.drawOval(x-radius,y-radius*.14f,x+radius,y+radius*.14f,paint);
         if(xy.length>18){
             y-=xy[17]*h;
             c.save();
-            c.rotate(xy[18],x,y-h*.48f);
+            c.rotate(xy[18],x,walking?y:y-h*.48f);
         }
         // Sprite source includes a small transparent margin below the shoes.
-        bounds.set(x-half,y-h*.95f,x+half,y+h*.05f);
+        float sole=walking&&frame>=54?.93f:.95f;
+        bounds.set(x-half,y-h*sole,x+half,y+h*(1-sole));
         paint.setColor(Color.WHITE);
         c.drawBitmap(image,null,bounds,paint);
         if(xy.length>18)c.restore();
