@@ -124,10 +124,9 @@ final class GuideMotion {
         introduced=lakeSeen=false;nextInvitation=nextSettle=nextNear=0;
         walking=walk;spring=springModel;reset();
     }
-    // The spring model has a separate shoe-contact cycle. Other spirits
-    // retain their original locomotion frames, with the same ground projection.
+    // Each character has separate flight (14–29) and walking (54–69) cycles.
     private int stepClip(double phase){
-        return (spring?54:14)+(int)Math.floor(phase)%16;
+        return 54+(int)Math.floor(phase)%16;
     }
     private int planted(){return spring?78:42;}
     float descent(long elapsed,boolean still){

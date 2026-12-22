@@ -22,6 +22,21 @@ final class SpiritFrames {
     private Bitmap current;
     private int currentPose;
     int displayedPose(){return currentPose;}
+    private final float[] soles=new float[70];
+    float contact(){
+        return currentPose>0&&currentPose<soles.length&&soles[currentPose]>0?soles[currentPose]:.9375f;
+    }
+    // Read only the lower margin on the decoder thread. Use decoded pixels
+    // so the low-memory and normal-resolution variants land equally well.
+    private static float contactOf(Bitmap image){
+        int h=image.getHeight(),w=image.getWidth();
+        int[] row=new int[w];
+        for(int y=h-1;y>h*.84f;y--){
+            image.getPixels(row,0,w,0,y,w,1);
+            for(int p:row)if((p>>>24)>=32)return (y+1f)/h;
+        }
+        return .9375f;
+    }
     private final boolean small;
 
     SpiritFrames(View target,int character,boolean small){
@@ -54,15 +69,18 @@ final class SpiritFrames {
         decode.post(()->{
             if(closed)return;
             Bitmap bitmap=null;
+            float sole=0;
             boolean fallback=false;
             try{
                 bitmap=load("characters/rear/"+character+"/"+n+".webp",small?4:2);
+                if(bitmap!=null&&character!=0&&n>0&&n<soles.length)sole=contactOf(bitmap);
                 if(bitmap==null){
                     fallback=true;
                     bitmap=load("characters/"+character+"/1.webp",4);
                 }
             }catch(OutOfMemoryError exhausted){fallback=true;}
             final Bitmap image=bitmap;
+            final float contact=sole;
             final boolean freeze=fallback;
             target.post(()->{
                 if(closed)return;
@@ -70,6 +88,7 @@ final class SpiritFrames {
                 if(image!=null){
                     current=image;
                     currentPose=freeze?0:n;
+                    if(contact>0)soles[n]=contact;
                     cache.put(n,image);
                     target.invalidate();
                 }

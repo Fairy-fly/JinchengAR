@@ -109,7 +109,7 @@ public class DirectionTest {
         for(boolean spring:new boolean[]{true,false}){
             GuideMotion walk=new GuideMotion();
             walk.configure(true,spring);
-            int planted=spring?78:42,base=spring?54:14;
+            int planted=spring?78:42,base=54;
             check(walk.projectedClip(700,true,0)==planted);
             check(walk.projectedClip(2050,false,0)>=base&&walk.projectedClip(2050,false,0)<base+16);
             for(int t=33;t<2400;t+=33){

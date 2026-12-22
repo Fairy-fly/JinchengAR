@@ -85,7 +85,7 @@ for(let i=0;i<6;i++){
   frames.add(-Number(canvas.dataset.frame))
   assert.equal(+canvas.dataset.ground,1)
  }
- const base=i?14:54
+ const base=54
  assert.equal(frames.size,16)
  assert([...frames].every(n=>n>=base&&n<base+16))
  guide.play('lead');guide.setTravelMode('fly')

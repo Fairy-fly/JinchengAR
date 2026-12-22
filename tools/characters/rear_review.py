@@ -15,7 +15,9 @@ for i in range(6):
   rows.append((x,y,384-x1,512-y1))
   if n in [1,7,13,41,18]:
    j=[1,7,13,41,18].index(n);a.thumbnail((198,264));im.paste(a,(i*198,j*264),a)
- assert len(rows)==(53 if i else 274) and all(min(q)>15 for q in zip(*rows)),i
+ assert len(rows)==(69 if i else 274) and all(min(q)>15 for q in zip(*rows)),i
+ assert all((D/str(i)/f'{n}.webp').is_file() for n in range(54,70))
+ assert any((D/str(i)/f'{n}.webp').read_bytes()!=(D/str(i)/f'{n-40}.webp').read_bytes() for n in range(54,70))
  print(i,len(rows),[min(q) for q in zip(*rows)])
 im.save(Path(tempfile.gettempdir())/'jc-rear.jpg',quality=94)
 from PIL import Image,ImageChops,ImageStat

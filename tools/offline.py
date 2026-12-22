@@ -12,7 +12,7 @@ class Handler(SimpleHTTPRequestHandler):
  def log_message(self,*args):pass
  def do_GET(self):
   global attempts
-  if self.path=='/characters/rear/5/53.webp':
+  if self.path=='/characters/rear/5/69.webp':
    with lock:
     attempts+=1
     if attempts==1:
@@ -44,7 +44,7 @@ with TestServer(('127.0.0.1',0),Handler) as srv,sync_playwright() as pw:
   p.context.set_offline(True)
   p.reload()
   tap('search');p.locator('#query').fill('饭卡丢了');tap('result')
-  assert '财务处' in p.locator('header').inner_text()
+  assert '和平主楼' in p.locator('main section h2').inner_text()  # Building-level destination for the finance office
   tap('plan');tap('walk');tap('next');tap('lost');tap('origin')
   p.locator('#query').fill('老校门');tap('result');tap('walk')
   tap('cast');p.locator('[data-go=who]').last.click()

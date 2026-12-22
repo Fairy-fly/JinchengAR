@@ -17,15 +17,13 @@ final class GuideLayer extends View {
     private int frame;
     private boolean aiming;
     private Path occlusion;
-    private final boolean spring;
-    // 512px source alpha bounds. Use the decoded pose, which can be one
-    // frame behind the request on a cold asset cache.
+    private final int character;
     private static final int[] CONTACT={477,475,478,478,478,478,479,479,476,474,478,478,478,478,482,482};
     private int lastGain=-1;
     private ColorFilter tint;
     GuideLayer(Context context,int index,boolean reduced){
         super(context);
-        spring=index==0;
+        character=index;
         density=getResources().getDisplayMetrics().density;
         boolean low=context.getSystemService(ActivityManager.class).isLowRamDevice();
         frames=new SpiritFrames(this,index,low||reduced);
@@ -89,9 +87,10 @@ final class GuideLayer extends View {
             c.rotate(xy[18],x,walking?y:y-h*.48f);
         }
         // Sprite source includes a small transparent margin below the shoes.
+        // Decode is asynchronous. Ground the pose actually on screen.
         int shown=frames.displayedPose();
-        float sole=spring?.9375f:.95f;
-        if(spring&&shown>=54&&shown<70)sole=CONTACT[shown-54]/512f;
+        float sole=character==0?.9375f:walking?frames.contact():.95f;
+        if(character==0&&shown>=54&&shown<70)sole=CONTACT[shown-54]/512f;
         bounds.set(x-half,y-h*sole,x+half,y+h*(1-sole));
         paint.setColor(Color.WHITE);
         int gain=Math.round(xy[20]*64);

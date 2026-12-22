@@ -6,6 +6,7 @@ kept unless "replace" is supplied. "sample" limits output to seven poses.
 14..29  rear step loop (stylised, no world-space foot locking)
 30..41  look over the shoulder, hold 41, reverse to return to facing away
 42..53  waiting loop, shared anchor 13 == 14 == 42
+54..69  use -- 1 2 3 4 5 walk for the grounded loop, 54 == 62 == 14
 The deformation runs in three dimensions on the evaluated Blender mesh.
 """
 import bpy as b,sys,math,numpy as np
@@ -72,6 +73,37 @@ def render(i):
  leg=smooth(-.16,-.39,z);side=np.tanh(x*95)
  hair=smooth(.09,.22,y)*smooth(.3,-.15,z)
  skirt=smooth(.01,-.14,z)*smooth(-.42,-.24,z)
+ if 'walk' in args:
+  s.cycles.samples=4
+  # The five companions are single evaluated meshes. Limit the ankle
+  # envelope to the legs and avoid pulling long curls or the lantern.
+  foot=smooth(-.285,-.375,z)*smooth(.145,.082,abs(x))
+  limb=smooth(-.18,-.356,z)*smooth(.137,.078,abs(x))
+  knee=smooth(-.18,-.286,z)*smooth(-.39,-.31,z)*smooth(.137,.078,abs(x))
+  sleeve=smooth(.069,.145,abs(x))*smooth(.036,-.099,z)*smooth(-.30,-.18,z)*smooth(.12,.045,y)
+  if i>=4:sleeve*=.35
+  half=np.tanh(195*x)
+ def walking(n):
+  if n in (54,62):
+   pose(14)
+   return
+  t=(n-54)%8/8
+  swing=1 if n<62 else -1
+  sweep=math.sin(math.pi*t)
+  push=math.sin(2*math.pi*t)
+  active=.5*(1+swing*half)
+  # Roll off the toe, flex the shin, then bring the heel through.
+  lift=.042*sweep*sweep
+  pitch=.43*sweep*sweep+.14*push
+  X=x-swing*.011*sweep*(1-limb)+.007*swing*active*foot*sweep
+  X+=swing*(.011*skirt-.004*hair)*push
+  Y=y+active*(.050*push*limb-.031*knee*sweep)
+  Y+=.027*swing*side*push*sleeve+.008*swing*side*sweep*skirt
+  Z=z+.007*sweep*sweep*(1-limb)+active*foot*(lift+np.clip(y,-.046,.046)*pitch)
+  # Counter-rotation at the shoulders, with a steadier head.
+  theta=math.pi+swing*.057*push*(torso-.78*head)
+  co=np.stack([X*np.cos(theta)-Y*np.sin(theta),Y*np.cos(theta)+X*np.sin(theta),Z],axis=1)
+  me.vertices.foreach_set('co',(co*scale+np.array(center)).astype(np.float32).ravel());me.update()
  def pose(n):
   turn=min((n-1)/12,1)
   look=smooth(29,41,n) if n<=41 else 0
@@ -88,10 +120,15 @@ def render(i):
   X+=look*(.014*head+.022*torso)
   co=np.stack([X*np.cos(theta)-Y*np.sin(theta),Y*np.cos(theta)+X*np.sin(theta),Z],axis=1)
   me.vertices.foreach_set('co',(co*scale+np.array(center)).astype(np.float32).ravel());me.update()
- for n in dict.fromkeys([13,7,41,18,26,1,48]+([] if 'sample' in args else list(range(1,54)))):
+ batch=dict.fromkeys([13,7,41,18,26,1,48]+([] if 'sample' in args else list(range(1,54))))
+ if 'walk' in args:
+  if not i:raise ValueError('Use migrate47.py for Spring')
+  batch=range(54,70)
+ for n in batch:
   if 'glance' in args and not 30<=n<=41:continue
   f=dst/f'{n}.webp'
   if f.exists() and 'replace' not in args:continue
-  pose(n);s.render.filepath=str(f);b.ops.render.render(write_still=True)
+  (walking if 'walk' in args else pose)(n)
+  s.render.filepath=str(f);b.ops.render.render(write_still=True)
 for n in args:
  if n.isnumeric():render(int(n))
