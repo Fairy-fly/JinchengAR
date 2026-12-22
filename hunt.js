@@ -8,7 +8,7 @@ const q=s=>root.querySelector(s), P=Campus.places, ids=[17,27,18,6,3,4]
 const clues={
  17:['穹顶藏书','蓝色穹顶下，成千上万本书在等你翻开。','library'],
  27:['弧光跃动','弧形屋顶下，听得见乒乓球的清脆回响。','gym'],
- 18:['春日耕作','教学楼对面，金色花田旁写着「劳动光荣」。','practice'],
+ 18:['春日耕作','教学楼对面，金色花田旁写着「劳动光荣」。','day'],
  6:['四季一隅','广进门旁，有一座分为西、中、东三区的大楼。','day'],
  3:['湖畔初课','爱心湖边，找找课程表里写作 A 教的地方。','day'],
  4:['仁者相逢','沿着教学区寻找 B 教，名字中有一个「爱」字。','day']
@@ -131,6 +131,11 @@ function locate(){
  }else update({})
 }
 const valid=()=>demo||proof>0&&Math.abs(Date.now()-proof)<15000
+const views={17:['穹顶与门廊','穹顶之光'],27:['拱顶与正门','银弧之光'],18:['劳动光荣标牌','田野之光']}
+function visualControls(){
+ const saved=window.hasLandmarkTemplate?.(id)
+ return '<p>实验匹配 · 对准'+views[id][0]+'，仅本机保存轮廓特征。未匹配也可获完整奖励。</p>'+btn('calibrate',saved?'重新记住外观':'记住此处外观')+(saved?btn('forget','清除此处特征'):'')
+}
 async function camera(sim=false){
  if(!valid())return locate()
  const token=epoch
@@ -146,11 +151,23 @@ async function camera(sim=false){
    }
  }
  guide?.destroy();guide=null
- screen('camera','<div class="hcam" style="background-image:url('+art(id)+')">'+(sim?'':'<video muted playsinline autoplay></video>')+'<div class="hguide"></div><div class="htoast">'+(sim?'模拟场景':'相机叠加')+' · '+P[id].name+'</div>'+btn('collect','✿','hgem')+'</div>'+pad('<h2>寻找光里的花瓣</h2><p role="status">停在原地，轻触发光的花瓣。无需靠近建筑。</p>'+(id===17&&!sim&&!demo?btn('calibrate','实验 · 记住当前图书馆外观'):'')+btn(demo?'map':'clue','返回线索')),'guide')
+ screen('camera','<div class="hcam" style="background-image:url('+art(id)+')">'+(sim?'':'<video muted playsinline autoplay></video>')+'<div class="hguide"></div><div class="htoast">'+(sim?'模拟场景':'相机叠加')+' · '+P[id].name+'</div>'+btn('collect','✿','hgem')+'</div>'+pad('<h2>寻找光里的花瓣</h2><p role="status">停在原地，轻触发光的花瓣。无需靠近建筑。</p>'+(sim||demo||!views[id]?'':'<div class="hvisual">'+visualControls()+'</div>')+btn(demo?'map':'clue','返回线索')),'guide')
  const video=q('video'),gem=q('.hgem'),status=q('[role=status]')
  gem.setAttribute('aria-label','收集花瓣');gem.style.left='63%';gem.style.top='41%'
  if(video){video.srcObject=media;video.play().catch(()=>{});media.getVideoTracks()[0].onended=()=>{if(token===epoch)demo?camera(true):locate()}}
  let base=null,hits=0
+ const controls=q('.hvisual')
+ if(controls)controls.onclick=e=>{
+   const op=e.target.closest('[data-h]')?.dataset.h
+   if(!['calibrate','forget'].includes(op))return
+   const clear=op==='forget'
+   const ok=clear?window.clearLandmarkTemplate?.(id):window.setLandmarkTemplate?.(id,video)
+   if(!ok){status.textContent='操作失败，请检查存储权限和画面清晰度。';return}
+   hits=0;q('.hflash')?.remove()
+   q('.htoast').textContent='相机叠加 · '+P[id].name
+   controls.innerHTML=visualControls()
+   status.textContent=clear?'已清除此处特征。':'已在本机记住外观特征，未保存照片。'
+ }
  orientation=e=>{
    if(![e.alpha,e.beta].every(Number.isFinite))return
    if(!base)base=[e.alpha,e.beta]
@@ -162,12 +179,12 @@ async function camera(sim=false){
    if(token!==epoch)return
    if(!valid()){gem.disabled=true;status.textContent='到访定位已失效，请返回线索重新确认位置。'}
    else {if(gem.disabled)status.textContent='已恢复定位，请轻触花瓣。';gem.disabled=false}
-   if(id===17&&!q('.hflash')){
-     if(sim||video?.readyState>=2&&window.matchLibrary?.(video))hits++
+   if(views[id]&&!q('.hflash')){
+     if(sim||video?.readyState>=2&&window.matchLandmark?.(id,video))hits++
      else hits=0
      if(hits>=2){
        q('.hcam').insertAdjacentHTML('beforeend','<div class="hflash"></div>')
-       q('.htoast').textContent=sim?'课堂模拟 · 穹顶之光':'实验匹配 · 穹顶之光'
+       q('.htoast').textContent=(sim?'课堂模拟 · ':'实验匹配 · ')+views[id][1]
        guide?.play('petal')
      }
    }
@@ -204,9 +221,7 @@ root.onclick=e=>{
    else q('[role=status]').textContent='再看看线索，试试另一个地方。'
    return
  }
- const actions={exit:close,book:()=>Journal.open(),detail:()=>Journal.open(id),reset:()=>{demo=true;seen=false;Journal.demo(false);Journal.demo(true);flight()},studio,flight,list,clue,map:puzzle,gps:locate,visit:()=>{close();window.visitPlace(id)},camera:()=>camera(),simulate:()=>camera(true),collect:()=>reward(2),petal:()=>guide?.play('petal'),calibrate:()=>{
-    q('[role=status]').textContent=window.setLibraryTemplate?.(q('video'))?'已在本机记住外观特征，未保存照片。':'画面特征不足，请稍后再试。'
- }}
+ const actions={exit:close,book:()=>Journal.open(),detail:()=>Journal.open(id),reset:()=>{demo=true;seen=false;Journal.demo(false);Journal.demo(true);flight()},studio,flight,list,clue,map:puzzle,gps:locate,visit:()=>{close();window.visitPlace(id)},camera:()=>camera(),simulate:()=>camera(true),collect:()=>reward(2),petal:()=>guide?.play('petal')}
  actions[a]?.()
 }
 window.exploreCampus=async input=>{

@@ -218,7 +218,7 @@ function journey(id,frame,canvas,mode){
    const response=adaptive?(goal<speed?5.8:4.3):6
    speed+=(goal-speed)*(-Math.expm1(-dt*response))
    const before=phase
-   const base=ground&&!id?54:14
+   const base=ground?54:14
    phase+=dt*(ground?15.2:11.4)*pace*speed
    canvas.dataset.action=name()
    n=base+Math.floor(phase)%16
@@ -317,9 +317,9 @@ function journey(id,frame,canvas,mode){
    else if(n>=70&&(preload<70||preload>78))preload=(target()?54:14)+k-1
    else if(!id&&state==='peek'&&n>=38&&preload>41&&!curious)preload=(present!==null?detail.first:moving()||gesture>=29?107:79)+k-1
    else if(n<=53&&preload>53)preload=42+preload-54
-   if(preload>0&&preload<=(id?53:242))frame(-preload)
+   if(preload>0&&preload<=(id?69:242))frame(-preload)
   }
-  if(!id&&state==='go'&&phase>7)for(let k=0;k<4;k++)frame(target()?-54-k:-78+k)
+  if(state==='go'&&phase>7)for(let k=0;k<4;k++)frame(target()?-54-k:id?-14-k:-78+k)
   return pose
  }
  function pose(){

@@ -2,12 +2,13 @@
 // Calibrate with the dome and its portico centered in the short side of the frame.
 ;(() => {
   'use strict'
-  const key='jincheng.library.edges.1', side=96, cells=10, dims=cells*cells*4
-  let reference, ctx
-  try {
+  const keys=new Map([[17,'jincheng.library.edges.1'],[27,'jincheng.gym.edges.1'],[18,'jincheng.farm.edges.1']])
+  const references=new Map(),side=96, cells=10, dims=cells*cells*4
+  let ctx
+  for(const [id,key] of keys)try {
     const saved=JSON.parse(localStorage.getItem(key))
     if(Array.isArray(saved)&&saved.length===dims&&saved.every(v=>Number.isInteger(v)&&v>=0&&v<=255))
-      reference=saved
+      references.set(id,saved)
   } catch {}
 
   function sample(source) {
@@ -89,21 +90,24 @@
     }
     return false
   }
-  window.hasLibraryTemplate=()=>!!reference
-  window.clearLibraryTemplate=()=>{
-    reference=null
-    try{localStorage.removeItem(key);return true}catch{return false}
+  window.hasLandmarkTemplate=id=>references.has(id)
+  window.clearLandmarkTemplate=id=>{
+    if(!keys.has(id))return false
+    try{localStorage.removeItem(keys.get(id));references.delete(id);return true}catch{return false}
   }
-  window.setLibraryTemplate=video=>{
+  window.setLandmarkTemplate=(id,video)=>{
+    if(!keys.has(id))return false
     try{
       const image=sample(video),features=image&&describe(image,72,0,0)
       if(!features)return false
-      localStorage.setItem(key,JSON.stringify(features))
-      reference=features
+      localStorage.setItem(keys.get(id),JSON.stringify(features))
+      references.set(id,features)
       return true
     }catch{ctx=null;return false}
   }
-  window.matchLibrary=video=>{
+  window.matchLandmark=(id,video)=>{
+    const reference=references.get(id)
+    if(!reference&&id!==17)return false
     try{
       const image=sample(video)
       if(!image)return false
@@ -115,4 +119,8 @@
     }catch{ctx=null}
     return false
   }
+  window.hasLibraryTemplate=()=>window.hasLandmarkTemplate(17)
+  window.clearLibraryTemplate=()=>window.clearLandmarkTemplate(17)
+  window.setLibraryTemplate=video=>window.setLandmarkTemplate(17,video)
+  window.matchLibrary=video=>window.matchLandmark(17,video)
 })()
