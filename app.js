@@ -92,7 +92,27 @@ const {placeKey,savedPlace}=Campus
 const restored=keys=>keys.map(savedPlace).filter(Boolean)
 window.currentGuide=()=>cfg.who
 window.visitPlace=id=>{isOrigin=false;chooseDestination(P[id])}
-window.makeGuide=async el=>(await import('./characters/index.js')).createSpirit(el,cfg.who)
+window.travelMode=()=>cfg.travel==='walk'?'walk':'fly'
+function setTravelMode(value){
+ cfg.travel=value==='walk'?'walk':'fly'
+ spirit?.setTravelMode(cfg.travel)
+ document.body.dataset.travel=cfg.travel
+ save()
+}
+window.makeGuide=async el=>{
+ const g=(await import('./characters/index.js')).createSpirit(el,cfg.who)
+ g.setTravelMode(window.travelMode())
+ return g
+}
+window.travelOptions=()=>'<div class="travel-options" role="group" aria-label="引路方式">'+
+ ['fly','walk'].map(k=>'<button data-travel="'+k+'" aria-pressed="'+(k===window.travelMode())+'">'+(k==='fly'?'飞行':'步行')+'</button>').join('')+'</div>'
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button[data-travel]')
+ if(!b)return
+ setTravelMode(b.dataset.travel)
+ document.querySelectorAll('button[data-travel]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.travel===cfg.travel))
+ window.dispatchEvent(new CustomEvent('travelmode',{detail:cfg.travel}))
+})
 const journeys={
  dorm:['找寝室','2栋、东园2栋','按楼号选园区，带你到公共入口。无需输入寝室号。','pin'],
  class:['找教学楼','X305、A教、信义大楼','可用教室号查楼，导航到教学楼为止。','class'],
@@ -131,7 +151,7 @@ function draw(move=true){
    '<h2>到 '+dest+'</h2><p>'+(route.meters?'沙盘估算约 '+route.meters+' 米 · '+route.minutes+' 分钟，入口与通行情况待核。':'两处共用示意接近点，无法估算距离，请按现场标志核对入口。')+'</p>'+
    (blocked.size?btn('avoid','已避开 '+blocked.size+' 段 · 查看','link'):'')+
    (track&&!blocked.size?btn('live','沿本地实走轨迹导航 · '+Math.round(length(track))+' 米','link'):'')+
-   row(btn('steps','分步路书'),btn('walk','按地标出发','primary'))+
+   window.travelOptions()+row(btn('steps','分步路书'),btn('walk','按地标出发','primary'))+
    row(btn('verified','入口与无台阶','link'),...(!blocked.size&&targets.includes(place.id)?[btn('osm','GPS 引路 · 试用','link')]:[]))
  }else if(mode==='walk'&&inspected){
   html=showInspected()
@@ -257,7 +277,7 @@ function detail(){
  $('#photo').onchange=e=>{const f=e.target.files[0];if(f){const local=$('#local');local.hidden=false;local.src=URL.createObjectURL(f);local.onload=()=>URL.revokeObjectURL(local.src)}}
 }
 function cast(){
- show('同行花灵',btn('portrait','春知意 · 查看精修立绘','item')+'<p>轻触地图上的花灵，或长按试试。更换同伴会保留行程。</p><div class="cast">'+names.map((n,i)=>btn('who',`<img src="characters/${i}.webp">${n}`,cfg.who===i?'primary':'',i)).join('')+'</div><h3>互动</h3>'+row(btn('act','招手','','wave'),btn('act','接花瓣','','petal'),btn('act','飞行','','fly'))+
+ show('同行花灵',window.travelOptions()+btn('portrait','春知意 · 查看精修立绘','item')+'<p>轻触地图上的花灵，或长按试试。更换同伴会保留行程。</p><div class="cast">'+names.map((n,i)=>btn('who',`<img src="characters/${i}.webp">${n}`,cfg.who===i?'primary':'',i)).join('')+'</div><h3>互动</h3>'+row(btn('act','招手','','wave'),btn('act','接花瓣','','petal'),btn('act','飞行','','fly'))+
  '<h3>带路动作预览</h3>'+row(btn('act','转身带路','','lead'),btn('act','快步','','brisk'),btn('act','停等','','wait'))+
  row(btn('act','回头看看','','check'),btn('act','面向我','','idle')))
 }
@@ -266,7 +286,7 @@ function more(){
  (place?btn('common','设为常用起点 · '+place.name,'item')+btn('detail','查看目的地','item')+btn('report','纠错或反馈道路封闭','item')+btn('home','结束并回到首页','item'):'')+
  (low?'<p>正在省电，花灵动作已暂停。</p>':'')+'<h3>偏好</h3><p>常用起点　'+P[cfg.origin].name+'</p>'+row(...themes.map((t,i)=>btn('theme',t,cfg.theme===i?'primary':'',i)))+
  [['large','放大路书文字'],['contrast','高对比路书'],['lefty','左手操作'],['still','减少动态效果'],['haptics','路口振动提醒（设备支持时）'],['sound','语音播报（需系统语音支持）']].map(([k,t])=>`<label class="item"><span class="grow">${t}</span><input type="checkbox" data-setting="${k}" ${cfg[k]?'checked':''}></label>`).join('')+
- (location.protocol!=='file:'?btn('field','实地核验与试走记录','item'):'')+btn('install','安装与离线使用','item')+btn('packages','入口与通行资料','item')+btn('survey',record?(locating?'正在记录 · 点击查看':'记录暂停 · 点击继续'):'定位与实走轨迹','item')+btn('reports','本地反馈 · '+cfg.reports.length,'item')+btn('help','使用帮助与权限','item')+'<p>AR 锦城引路　0.11.0 · 非官方校园导览<br>© OpenStreetMap contributors · ODbL<br>https://www.openstreetmap.org/copyright<br>沙盘依据校园资料制作，未完成实地标定。</p>')
+ (location.protocol!=='file:'?btn('field','实地核验与试走记录','item'):'')+btn('install','安装与离线使用','item')+btn('packages','入口与通行资料','item')+btn('survey',record?(locating?'正在记录 · 点击查看':'记录暂停 · 点击继续'):'定位与实走轨迹','item')+btn('reports','本地反馈 · '+cfg.reports.length,'item')+btn('help','使用帮助与权限','item')+'<p>AR 锦城引路　0.12.0 · 非官方校园导览<br>© OpenStreetMap contributors · ODbL<br>https://www.openstreetmap.org/copyright<br>沙盘依据校园资料制作，未完成实地标定。</p>')
 }
 function help(){
  show('使用帮助',`<h3>先选地点，再选起点</h3><p>双指缩放、拖动沙盘，或按课程代码搜索。地点页可收藏或查看建筑说明。在路线页点击起点即可更换。行走时按路口手动翻步，走错时从附近地标重新规划。</p>
@@ -490,7 +510,7 @@ function ar(){
  if(!canPoint()){note('请先核对路段，台阶和过街处暂停指引');return}
  if(!native||!live||!reliable()||!guidance||guidance.arriving||guidance.pause||guidance.uncertain||Date.now()-headingTime>2500){note('请停步，确认设备方向和室外定位稳定');return}
  if(guidance.distance<Math.max(10,pos.accuracy*2)){note('距转弯或终点过近，请直接核对地标');return}
- close();stopCamera();native.selectCharacter(cfg.who);native.prepareGuide?.(inspected?.steps?.[step]?.text||'',!!cfg.still,!!cfg.haptics)
+ close();stopCamera();native.setTravelMode?.(window.travelMode());native.selectCharacter(cfg.who);native.prepareGuide?.(inspected?.steps?.[step]?.text||'',!!cfg.still,!!cfg.haptics)
  native.prepareFlight?.(JSON.stringify({points:track.map(p=>[p.lat,p.lng]),progress:guidance.progress,end:inspected?length(inspected.points.slice(0,inspected.steps[step].index+1)):length(track)}))
  native.openAR(guidance.bearing,guidance.distance,place.name)
 }
@@ -530,7 +550,7 @@ function run(go,id){
  case 'plus':zoom(1.34);break
  case 'minus':zoom(.76);break
  case 'theme':case 'sun':cfg.theme=go==='sun'?(cfg.theme+1)%3:i;save();draw(false);close();break
- case 'portrait':show('春知意 · 花间拾玉','<img alt="春知意精修立绘" style="width:100%;height:55dvh;object-fit:contain;background:linear-gradient(150deg,#dceee5,#fff0df);border-radius:20px" src="'+window.artURL('characters/portrait.webp')+'"><p>眉间花钿、腰间碧玉与珍珠链。此为新模型立绘，飞行动画沿用原造型。</p>'+btn('cast','返回花灵'));break
+ case 'portrait':show('春知意 · 花间拾玉','<img alt="春知意精修立绘" style="width:100%;height:55dvh;object-fit:contain;background:linear-gradient(150deg,#dceee5,#fff0df);border-radius:20px" src="'+window.artURL('characters/portrait.webp')+'"><p>眉间花钿、腰间碧玉与珍珠链。春知意 4.7 · 同一造型用于飞行与步行。</p>'+btn('cast','返回花灵'));break
  case 'cast':cast();break
  case 'who':cfg.who=i;save();spirit?.setCharacter(i);close();draw(false);if(mode==='walk')signal('wave','wait');else play('wave');note(names[i]+'　'+voices[i]);break
  case 'replay':{
@@ -835,7 +855,7 @@ function restoreTrip(){
  }catch{return false}
 }
 if(!restoreTrip())draw()
-import('./characters/index.js').then(m=>{spirit=m.createSpirit($('#sprite'),cfg.who);spirit.setStill(cfg.still||low);play('wave')}).catch(()=>note('花灵资源暂不可用，地图可继续使用'))
+import('./characters/index.js').then(m=>{spirit=m.createSpirit($('#sprite'),cfg.who);document.body.dataset.travel=window.travelMode();spirit.setTravelMode(window.travelMode());spirit.setStill(cfg.still||low);play('wave')}).catch(()=>note('花灵资源暂不可用，地图可继续使用'))
 if('serviceWorker' in navigator&&!native)navigator.serviceWorker.register('./sw.js').catch(()=>{})
 
 let downloading=false,downloadWatch,offlineState='下载完整离线资源 · 约 36 MB'

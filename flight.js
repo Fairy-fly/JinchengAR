@@ -49,17 +49,17 @@ function scene(canvas){
   sky.addColorStop(0,'#75afd0');sky.addColorStop(1,'#fff9df')
   g.fillStyle=sky;g.fillRect(0,0,w,y+1)
   g.fillStyle='#91b476';g.fillRect(0,y,w,h)
-  const depth=f/(55-travel),base=y+1.6*depth
+  const depth=f/(55-Math.min(travel,38)),base=y+1.6*depth
   g.drawImage(lib,x-14*depth,base-12.6*depth,28*depth,12.6*depth)
   const path=g.createLinearGradient(0,y,0,h)
   path.addColorStop(0,'#ddd7bf');path.addColorStop(1,'#bdb7ac')
   g.fillStyle=path;g.beginPath();g.moveTo(x-4*depth,base);g.lineTo(x+4*depth,base);g.lineTo(x+h*1.27,h);g.lineTo(x-h*1.27,h);g.fill()
-  for(let i=1;i<54;i++){
+  for(let i=Math.floor(travel)+2;i<travel+54;i++){
    const z=i-travel;if(z<2)continue
    const k=f/z,b=y+1.6*k
    g.fillStyle='#fff9df75';g.fillRect(x-4*k,b,8*k,.014*k)
   }
-  for(let i=50;i>0;i-=4){
+  for(let i=50+4*Math.floor(travel/4);i>travel;i-=4){
    const z=i-travel;if(z<1.5)continue
    const k=f/z,b=y+1.6*k
    g.fillStyle='#24535319';g.beginPath();g.ellipse(x-1.7*k,b,3.5*k,.22*k,-.04,0,6.29);g.fill()
@@ -79,11 +79,39 @@ window.flightStudio=(host,guide)=>{
  const bg=find('.froad'),draw=scene(bg),names=['春知意','夏日花涧','秋叶漫舞','冬雪灵','时见','星眠']
  let who=window.currentGuide(),paused=false,turn=0,until=0,last=0,dist=0,side=0,pace=0,t=0,raf,clip='',refresh=0,stream,token=0,disposed=false,recall=0,prev=0
  const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches||document.body.classList.contains('still')
+ const shadow=find('.fshadow'),canvas=find('.fpilot canvas')
+ const light=document.createElement('canvas')
+ light.width=12;light.height=8
+ const meter=light.getContext('2d',{willReadFrequently:true})
+ let lux=1,sample=0,foot=.24,ground=1,travel=window.travelMode(),walk=travel==='walk'
+ const resize=new ResizeObserver(()=>{
+  foot=.433*Math.min(actor.clientHeight,actor.clientWidth*4/3)/Math.max(stage.clientHeight,1)
+ })
+ resize.observe(stage)
+ function ambient(){
+   // Read only small luminance samples, never retain a camera frame.
+   if(video.readyState<2)return
+   try{
+    meter.drawImage(video,0,0,12,8)
+    const pixels=meter.getImageData(0,0,12,8).data
+    let value=0
+    for(let i=0;i<pixels.length;i+=4)value+=(pixels[i]*.21+pixels[i+1]*.72+pixels[i+2]*.07)
+    lux+=(Math.min(1.08,.76+value/96/650)-lux)*.24
+    actor.style.filter='brightness('+lux+') drop-shadow(0 5px 7px #23455325)'
+   }catch{}
+ }
+ function toggle(){
+   travel=window.travelMode();walk=travel==='walk'
+   guide.setTravelMode(travel)
+   find('.fstop').textContent=paused?(walk?'继续步行':'继续领飞'):'停下等我'
+   if(!paused&&t>=recall)clip=''
+ }
+ window.addEventListener('travelmode',toggle)
  function character(){
-   find('.fwho').textContent=names[who]+'  ⇄';guide.setCharacter(who);clip=''
+   find('.fwho').textContent=names[who]+'  ⇄';guide.setCharacter(who);guide.setTravelMode(travel);clip=''
  }
  function off(){
-   token++;stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;video.hidden=true;bg.hidden=false
+   lux=1;actor.style.filter='';meter.clearRect(0,0,12,8);token++;stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;video.hidden=true;bg.hidden=false
    find('.fcam').textContent='打开相机';find('.ftype').textContent='模拟街景 · 路线演示'
  }
  async function camera(){
@@ -98,15 +126,16 @@ window.flightStudio=(host,guide)=>{
     src.getVideoTracks()[0].onended=()=>{if(v===token)off()}
    }catch{if(v===token){off();find('.ftype').textContent='相机不可用 · 已用模拟街景'}}
  }
- function visibility(){if(document.hidden){off();paused=true;find('.fstop').textContent='继续领飞'}}
+ function visibility(){if(document.hidden){off();paused=true;find('.fstop').textContent=walk?'继续步行':'继续领飞'}}
  document.addEventListener('visibilitychange',visibility)
  find('.fcam').onclick=camera
  find('.fwho').onclick=()=>{who=(who+1)%6;character()}
- find('.fstop').onclick=()=>{paused=!paused;turn=0;recall=0;find('.fstop').textContent=paused?'继续领飞':'停下等我'}
+ find('.fstop').onclick=()=>{paused=!paused;turn=0;recall=0;find('.fstop').textContent=paused?(walk?'继续步行':'继续领飞'):'停下等我'}
  for(const dir of [-1,1])find(dir<0?'.fl':'.fr').onclick=()=>{
   turn=dir;until=t+2.5;paused=false;recall=0;find('.fstop').textContent='停下等我'
  }
  actor.onclick=()=>{recall=t+2.6;turn=0;clip=''}
+ actor.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();actor.click()}}
  function tick(now){
    if(disposed)return
    raf=requestAnimationFrame(tick)
@@ -119,19 +148,30 @@ window.flightStudio=(host,guide)=>{
    const mode=near?'wave':paused?'check':turn<0?'bankLeft':turn>0?'bankRight':'lead'
    if(clip!==mode||(run&&t>refresh)){
     guide.play(mode);clip=mode;refresh=t+.8
-    panel.textContent=near?'我在这里':paused?'停下等你':turn<0?'↰  向左领飞':turn>0?'↱  向右领飞':'↑  直行领飞'
+    panel.textContent=near?'我在这里':paused?'停下等你':(turn<0?'↰  向左':turn>0?'↱  向右':'↑  直行')+(walk?' · 步行':' · 飞行')
    }
    pace+=((run?1:0)-pace)*(1-Math.exp(-dt*3.4))
    side+=(turn-side)*(1-Math.exp(-dt*3))
-   if(!slow)dist=Math.min(38,dist+dt*pace*1.6)
+   const contact=Number(canvas?.dataset.ground??(walk?1:0))
+   ground+=(contact-ground)*(1-Math.exp(-dt*18))
+   if(!slow)dist+=dt*pace*(1.65-.58*ground)
    if(!stream)draw(side*.16,dist)
-   const x=50+side*18,y=48+pace*3+(slow?0:Math.sin(t*2.3)*1.1)
+   else if(t>sample){sample=t+.25;ambient()}
+   const scale=1.05-.25*pace
+   const x=50+side*(17-ground*8)
+   const floor=.81-.034*pace
+   const altitude=(1-ground)*(.102+(slow?0:.007*Math.sin(2.3*t)))
+   const y=100*(floor-foot*scale-altitude)
    actor.style.left=x+'%';actor.style.top=y+'%'
-   actor.style.transform='translate(-50%,-50%) scale('+(1.12-.36*pace)+')'
+   actor.style.transform='translate(-50%,-50%) scale('+scale+')'
+   shadow.style.top=(100*floor)+'%'
+   shadow.style.opacity=.54+ground*.45
+   shadow.style.width=(32-ground*10)+'%'
+   shadow.style.height=(4.8-ground*2.1)+'%'
    stage.style.setProperty('--fx',x+'%')
    stage.style.setProperty('--gap',(dist%1)*16+'px')
  }
- character();raf=requestAnimationFrame(tick)
- return ()=>{disposed=true;cancelAnimationFrame(raf);off();document.removeEventListener('visibilitychange',visibility);guide.destroy()}
+ character();toggle();raf=requestAnimationFrame(tick)
+ return ()=>{disposed=true;resize.disconnect();window.removeEventListener('travelmode',toggle);cancelAnimationFrame(raf);off();document.removeEventListener('visibilitychange',visibility);guide.destroy()}
 }
 })()

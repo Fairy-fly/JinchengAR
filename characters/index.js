@@ -11,16 +11,31 @@ const pi=Math.PI
 // Travel poses use the same canvas, image cache and clock as gestures.
 // Reverse the turning sequence on interruption rather than cutting to the face.
 const paces=[1,1.12,.95,.87,.92,.89]
-function journey(id,frame,canvas){
+function journey(id,frame,canvas,mode){
  let state='front',intent='face',phase=0,clock=0,speed=1,glanceIn=0,waiting=0,stalled=0,pending=0
  let bank=0,roll=0,shift=0,bankTime=0,air=0,beat=0
- const name=()=>({go:'turn',back:'turnBack',stride:speed>1.16?'brisk':'walk',hold:'wait',peek:'lookBack',return:'resume',front:'idle'})[state]
+ // The shared stand, pivot and glance poses all have planted feet.
+ // A reversible takeoff connects them to the rear flight cycle.
+ let ground=1
+ const moving=()=>intent==='lead'||intent==='brisk'
+ const target=()=>moving()&&mode==='fly'?0:1
+ const name=()=>({go:'turn',back:'turnBack',stride:speed>1.16?'brisk':'walk',altitude:target()?'land':'takeoff',hold:'wait',peek:'lookBack',return:'resume',front:'idle'})[state]
+ function report(){
+  canvas.dataset.ground=smooth(ground).toFixed(3)
+  canvas.dataset.travelMode=mode
+ }
+ function setMode(next){
+  mode=next
+  report()
+ }
+ report()
  function switchTo(next,t=0){state=next;phase=t;canvas.dataset.action=name()}
- function request(mode){
-  bank=mode==='bankLeft'?-1:mode==='bankRight'?1:0
-  if(bank){mode='lead';bankTime=1.1}
-  if(intent!==mode){pending=0;stalled=0}
-  intent=mode
+ function request(command){
+  bank=command==='bankLeft'?-1:command==='bankRight'?1:0
+  if(bank){command='lead';bankTime=1.1}
+  if(intent!==command){pending=0;stalled=0}
+  intent=command
+  const mode=intent
   if(mode==='lead'||mode==='brisk'){
    clock=mode==='lead'?2.8:2.15
    waiting=0
@@ -43,7 +58,7 @@ function journey(id,frame,canvas){
   if(im.complete&&im.naturalWidth){pending=stalled=0;return -n}
   pending=n;stalled+=dt
   if(im.complete||stalled>12){
-   pending=stalled=0;switchTo('front');intent='face';return 0
+   pending=stalled=0;ground=1;report();switchTo('front');intent='face';return 0
   }
   return null
  }
@@ -54,10 +69,10 @@ function journey(id,frame,canvas){
   // The torso leans into the bend before the centre of mass follows.
   // The final turn frames ease the guide back to the front pose at rest.
   bankTime-=dt
-  const moving=(intent==='lead'||intent==='brisk')&&state==='stride'
-  roll+=((moving&&bankTime>0?bank:0)-roll)*(-Math.expm1(-dt*7.5))
+  const active=moving()&&state==='stride'
+  roll+=((active&&bankTime>0?bank:0)-roll)*(-Math.expm1(-dt*7.5))
   shift+=(roll-shift)*(-Math.expm1(-dt*4.9))
-  air+=((moving?1:0)-air)*(-Math.expm1(-dt*4.6))
+  air+=((active?1:0)-air)*(-Math.expm1(-dt*4.6))
   beat+=dt*pace*(2.8+air*.65)
   let n=13,direction=1
   if(state==='go'||state==='back'){
@@ -66,28 +81,40 @@ function journey(id,frame,canvas){
    n=1+Math.round(12*smooth(phase/12))
    if(phase>=12&&direction>0)switchTo('hold')
    if(!phase&&direction<0){switchTo('front');return 0}
+  }else if(state==='altitude'){
+   direction=target()?1:-1
+   ground=Math.max(0,Math.min(1,ground+direction*dt/.37))
+   report()
+   canvas.dataset.action=name()
+   n=id?13:70+Math.round(8*ground)
+   if(ground===target()){
+    if(moving()){switchTo('stride');speed=.82}
+    else{switchTo('hold');glanceIn=intent==='check'?0:1.25}
+   }
   }else if(state==='stride'){
    clock-=dt
    if(clock<=0&&(intent==='lead'||intent==='brisk'))intent='wait'
    speed+=((intent==='brisk'?1.36:intent==='lead'?1:.78)-speed)*(1-Math.exp(-dt*6))
    const before=phase
-   phase+=step*speed
+   const base=ground&&!id?54:14
+   phase+=dt*(ground?15.2:11.4)*pace*speed
    canvas.dataset.action=name()
-   n=14+Math.floor(phase)%16
-   // Rear poses 14 and 22 share the neutral stance. Finish the current
-   // half-cycle on the closest neutral frame instead of snapping to rest.
-   if(intent!=='lead'&&intent!=='brisk'){
-    const neutral=Math.round(before/8)*8
+   n=base+Math.floor(phase)%16
+   // Finish a step forward before taking off. A floating pose can settle
+   // towards either neutral, but a planted foot must never run backwards.
+   if(!moving()||ground!==target()){
+    const neutral=(ground?Math.ceil(before/8):Math.round(before/8))*8
     const delta=neutral-before
-    phase=before+Math.sign(delta)*Math.min(Math.abs(delta),turn*1.2)
-    n=14+Math.round(phase)%16
+    phase=before+Math.sign(delta)*Math.min(Math.abs(delta),dt*23)
+    n=base+Math.round(phase)%16
     if(Math.abs(phase-neutral)<.001){
-    switchTo('hold');glanceIn=intent==='check'?0:1.25
+     if(ground!==target())switchTo('altitude')
+     else{switchTo('hold');glanceIn=intent==='check'?0:1.25}
     }
    }else phase%=16
   }else if(state==='hold'){
    if(intent==='face')switchTo('back',12)
-   else if(intent==='lead'||intent==='brisk'){switchTo('stride');speed=.79}
+   else if(moving()){switchTo(ground===target()?'stride':'altitude');speed=.79}
    else if(intent==='check'||glanceIn<=0){switchTo('peek');waiting=0}
    else{phase=(phase+dt*7*pace)%12;glanceIn-=dt;n=42+Math.floor(phase)}
   }else{
@@ -104,19 +131,30 @@ function journey(id,frame,canvas){
    if(phase===0&&direction<0){glanceIn=4.5+id*.33;switchTo('hold')}
   }
   const pose=awaitPose(n,dt)
-  for(let k=1;k<=9;k++)if(n+k*direction>0&&n+k*direction<=53)frame(-(n+k*direction))
+  for(let k=1;k<=7;k++){
+   let preload=n+k*direction
+   if(n>=14&&n<=29)preload=14+(n-14+k)%16
+   else if(n>=54&&n<=69)preload=54+(n-54+k)%16
+   else if(n>=70&&(preload<70||preload>78))preload=(target()?54:14)+k-1
+   else if(n<=53&&preload>53)preload=42+preload-54
+   if(preload>0&&preload<=(id?53:78))frame(-preload)
+  }
+  if(!id&&state==='go'&&phase>7)for(let k=0;k<4;k++)frame(target()?-54-k:-78+k)
   return pose
  }
  function pose(){
   const blend=state==='front'?0:state==='go'||state==='back'?smooth(phase/12):1
-  const sway=Math.sin(beat*.57+id)*blend
+  const lift=1-smooth(ground)
+  const sway=Math.sin(beat*.57+id)*blend*lift
+  const angle=blend*roll*(.032+.107*lift)+sway*.012
   return {
-   x:blend*shift*19+sway*3,
-   y:blend*(air*9+Math.sin(beat)*(3+air*2)+2*Math.sin(beat*1.73)),
-   angle:blend*roll*.139+sway*.012
+   // Move the pivot down to the soles as the feet meet the surface.
+   x:blend*shift*19*lift+sway*3+(1-lift)*Math.sin(angle)*264,
+   y:blend*lift*(12+air*5+Math.sin(beat)*(3+air*2)+2*Math.sin(beat*1.73)),
+   angle
   }
  }
- return {request,tick,pose,active:()=>state!=='front',clear(){bank=roll=shift=air=beat=bankTime=pending=stalled=0;intent='face';switchTo('front')}}
+ return {request,tick,pose,setMode,active:()=>state!=='front',clear(){ground=1;report();bank=roll=shift=air=beat=bankTime=pending=stalled=0;intent='face';switchTo('front')}}
 }
 
 
@@ -130,6 +168,13 @@ export function createSpirit(container,index=0){
  let i,clips,action='idle',mirrored=false,t=0,life=0,last=0,raf=0,visible=true,dead=false
  let tx=0,ty=0,gx=0,gy=0,hold=0,hover=false,auto=0,next='',lastDraw=''
  let travel,afterTurn='',afterGesture='',still=false,press,origin,long=false,release=null
+ let travelMode='fly'
+ function setTravelMode(mode){
+  if(mode!=='fly'&&mode!=='walk')return
+  travelMode=mode
+  travel.setMode(mode)
+  wake()
+ }
  const reduced=()=>still||low.matches
  function setStill(value){still=!!value;resume()}
  function frame(n){
@@ -144,7 +189,7 @@ export function createSpirit(container,index=0){
  }
  function setCharacter(id){
   i=Number.isInteger(+id)&&+id>=0&&+id<6?+id:0
-  travel=journey(i,frame,canvas);afterTurn=afterGesture='';hover=false;mirrored=false;clips=i?others:spring;cache.clear();lastDraw='';life=auto=gx=gy=hold=0;release=null;enter('idle')
+  travel=journey(i,frame,canvas,travelMode);afterTurn=afterGesture='';hover=false;mirrored=false;clips=i?others:spring;cache.clear();lastDraw='';life=auto=gx=gy=hold=0;release=null;enter('idle')
   g.clearRect(0,0,480,640)
   frame(1);play('idle')
  }
@@ -325,7 +370,7 @@ export function createSpirit(container,index=0){
  for(const e of ['pointerup','pointercancel','pointerleave'])canvas.addEventListener(e,cancelPress)
  low.addEventListener('change',resume)
  setCharacter(index)
- return {setCharacter,setStill,look,play,signal(name,then){
+ return {setCharacter,setTravelMode,setStill,look,play,signal(name,then){
   if(reduced())return
   afterGesture='';play(name);afterGesture=then
  },destroy(){
