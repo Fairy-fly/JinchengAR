@@ -1,5 +1,5 @@
 // Goal points are on roads near buildings. They are not entrances.
-const parents={7:6,8:6,9:6,12:10,14:3,15:3,16:5,91:10,92:10,93:10}
+const parents={7:6,8:6,9:6,12:10,14:3,15:3,16:5,34:96,35:96,36:96,37:97,38:97,91:10,92:10,93:10}
 export const targets=Object.freeze([...Object.keys(goals),...Object.keys(parents)].map(Number).sort((a,b)=>a-b))
 const delta=(a,b)=>[(a[0]-b[0])*111200,(a[1]-b[1])*95700]
 const distance=(a,b)=>Math.hypot(...delta(a,b))
@@ -57,12 +57,21 @@ function path(start,end){
  return null
 }
 export function outdoor(pos,destId){
- if(!targets.includes(destId)||!pos||![pos.lat,pos.lng].every(Number.isFinite))return null
+ if(!targets.includes(destId))return null
+ return routeTo(pos,goals[parents[destId]??destId],1)
+}
+// Only return to a saved road projection (track[0]), never a raw user fix.
+export function outdoorToPoint(pos,goal){
+ if(!goal||![goal.lat,goal.lng].every(Number.isFinite))return null
+ return routeTo(pos,[goal.lat,goal.lng],.05)
+}
+function routeTo(pos,goal,tolerance){
+ if(!pos||![pos.lat,pos.lng].every(Number.isFinite))return null
  if(pos.accuracy!==undefined&&(!Number.isFinite(pos.accuracy)||pos.accuracy>20||pos.accuracy<0))return null
  const p=[pos.lat,pos.lng]
- if(!inside(p))return null
- const start=snap(p),end=snap(goals[parents[destId]??destId])
- if(start.d>20||end.d>1)return null
+ if(!inside(p)||!inside(goal))return null
+ const start=snap(p),end=snap(goal)
+ if(start.d>20||end.d>tolerance)return null
  const route=path(start,end)
  if(!route)return null
  const output=[]

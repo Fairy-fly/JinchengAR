@@ -8,7 +8,11 @@
 
 <img src="docs/QR.png" width="184" alt="扫码打开校园导览">
 
-**[0.21.0 课堂演示](https://fairy-fly.github.io/JinchengAR/?v=0210#demo)** · [安装及蓝图验收记录](docs/UPDATE-0.21.0.md) · [六位花灵步行实录](https://github.com/Fairy-fly/JinchengAR/releases/download/v0.21.0/walk.mp4)
+**[0.22.0 校园试走版](docs/UPDATE-0.22.0.md)** · [试用 APK](https://github.com/Fairy-fly/JinchengAR/releases/download/v0.22.0/JinchengAR.apk) · [模拟定位回放](https://github.com/Fairy-fly/JinchengAR/releases/download/v0.22.0/GPS-preview-022.mp4) · [试走采集单](docs/FIELD-TRIAL.md) · [进入课堂演示](https://fairy-fly.github.io/JinchengAR/?v=0220#demo)
+
+在线版已启用校内试走功能。上方默认安装包保留课堂版。试用版只引到附近道路，尚待校园实走与 iPhone 真机验证。
+
+**[0.21.0 课堂版](https://github.com/Fairy-fly/JinchengAR/releases/tag/v0.21.0)** · [安装及蓝图验收记录](docs/UPDATE-0.21.0.md) · [六位花灵步行实录](https://github.com/Fairy-fly/JinchengAR/releases/download/v0.21.0/walk.mp4)
 
 **[0.20.0 历史演示入口](https://fairy-fly.github.io/JinchengAR/?v=0200#demo)** · [六位花灵步行实录](https://github.com/Fairy-fly/JinchengAR/releases/download/v0.20.0/walk.mp4) · [安装和验收范围](docs/UPDATE-0.20.0.md)
 
@@ -38,7 +42,7 @@
 ## 定位范围与安全
 
 - 98 条地点记录，含建筑分区和宿舍。沙盘为美术模型，点位、路书和时间距离是估算，不能据此确认无障碍通行、营业情况、入口或楼层。请按现场标牌判断。
-- 24 个目标可从当前定位尝试 GPS 引路，包含共用同栋楼的服务点。GPS 地图使用独立的公开路网，限校园内、定位精度及离路距离均在 20 米以内。只引到地标附近，未做校园实走验收。偏离时尝试重新计算，不可用时请改用地标路书。
+- 36 个目标可从当前定位尝试 GPS 引路，对应 21 个独立路点，包含共用同栋楼的服务点。GPS 地图使用独立的公开路网，限校园内、定位精度及离路距离均在 20 米以内。只引到地标附近，未做校园实走验收。偏离时尝试重新计算，不可用时请改用地标路书。
 - 路线预览时从「… → 定位与实走轨迹」记录自己的路线，前台运行，到达后保存。可反向复用、主动导出及导入。轨迹和反馈保存在本机，导出的轨迹包含精确坐标，请保护隐私。无账号、无后台定位，应用不上传相机画面与轨迹。网页版加载静态资源会连接 GitHub Pages。
 - GPS 路线的「看前方」使用传感器辅助指向。安卓原生 AR 需要受支持的设备、Google Play AR 服务、良好定位和环境跟踪。iOS 采用主屏幕网页应用，不含原生地面锚定。停稳再看屏幕，路口观察来车。
 

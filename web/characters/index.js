@@ -108,7 +108,7 @@ function journey(id,frame,canvas,mode){
   }
   // A route heartbeat cannot cancel a wait while the user is stationary.
   if(!requested&&(command==='lead'||command==='brisk'))return
-  bank=command==='bankLeft'?-1:command==='bankRight'?1:0
+  bank=command==='bankLeft'?-1:command==='bankRight'?1:command==='lead'&&bankTime>0?bank:0
   if(command!=='lead'){
    straight=0
    if(curious){
@@ -116,7 +116,7 @@ function journey(id,frame,canvas,mode){
     else releaseGlance()
    }
   }
-  if(bank){command='lead';bankTime=1.1}
+  if(bank&&command!=='lead'){command='lead';bankTime=1.1}
   if(intent!==command){pending=0;stalled=unshown=0}
   intent=command
   const mode=intent

@@ -10,14 +10,23 @@ def gps(p):
  return [round(30.723+p[1]/111200,7),round(103.943+p[0]/95700,7)]
 campus=Polygon(list(map(xy,poly)))
 areas={w['id']:Polygon([xy(nodes[n]) for n in w['nodes']]) for w in e if w['type']=='way' and ('building' in w.get('tags',{}) or w.get('tags',{}).get('natural')=='water' or w['id'] in (770814724,770814070)) and all(n in nodes for n in w['nodes'])}
+ways={w['id']:w for w in e if w['type']=='way'}
+def accessible(tags):
+ return (tags.get('foot',tags.get('access','yes')) in ('yes','permissive','designated')
+         and not any(k in tags for k in ('foot:conditional','access:conditional','opening_hours','construction'))
+         and tags.get('oneway:foot','no')=='no' and tags.get('barrier','no')=='no')
+blocked={n['id'] for n in e if n['type']=='node' and not accessible(n.get('tags',{}))}
+barriers=[LineString([xy(nodes[n]) for n in w['nodes']]) for w in ways.values()
+          if 'barrier' in w.get('tags',{}) and all(n in nodes for n in w['nodes'])]
 lines=[]
 for f in features:
  t=f['properties']
  if t['highway'] not in ('residential','unclassified','service','footway','pedestrian') or t.get('area')=='yes':continue
- if t.get('foot',t.get('access','yes')) not in ('yes','permissive','designated'):continue
+ if not accessible(t) or blocked.intersection((t['from'],t['to'])):continue
  l=LineString(list(map(xy,f['geometry']['coordinates'])))
  if not campus.covers(l):continue
- if any(l.intersection(a).length>0 for a in areas.values()) and t.get('bridge')!='yes':continue
+ if l.length<.02 or any(l.crosses(wall) for wall in barriers):continue
+ if any(l.intersection(a).length>0 and not (t.get('bridge')=='yes' and ways[k]['tags'].get('natural')=='water') for k,a in areas.items()):continue
  lines.append(l)
 # Named buildings and unique library, sports centre and hospital in boundary.
 ids={3:770814724,4:770814728,5:770814729,6:849768658,10:770814067,17:770814066,18:770814070,23:770814723,27:770814068,49:770814722,50:770814721,51:849768169,89:1490150448,90:1490150447}
@@ -34,12 +43,36 @@ while remaining:
  components.append(comp)
 main=max(components,key=len)
 goals={}
+# These roads share nodes with BOTH carriageways of Xiyuan Ave. Stop on
+# campus at the last connected node before the first carriageway.
+for i,way,stop in [(0,965288627,5797584693),(1,612460516,5797584716)]:
+ route=ways[way]['nodes']
+ near,far=[next(n for n in route if n in ways[r]['nodes']) for r in (587634801,217855281)]
+ if route.index(stop)>route.index(near):route=route[::-1]
+ assert route.index(stop)+1==route.index(near)<route.index(far)
+ for road,crossing in [(587634801,near),(217855281,far)]:
+  assert ways[road]['tags']['name']=='西源大道'
+  assert xy(nodes[crossing]) not in main
+ assert xy(nodes[stop]) in main
+ goals[i]=gps(xy(nodes[stop]))
+landmarks=dict(areas)
+for i,k,sport in [(29,770814099,'running'),(30,770814090,'basketball'),(31,612460517,'basketball')]:
+ assert ways[k]['tags']['sport']==sport
+ pts=[xy(nodes[n]) for n in ways[k]['nodes']]
+ landmarks[k]=LineString(pts) if sport=='running' else Polygon(pts)
+ ids[i]=k
+for i,k in [(96,770814071),(97,770814073)]:
+ assert ways[k]['tags']['amenity']=='restaurant'
+ ids[i]=k
 for i,k in ids.items():
- a=areas[k]
+ a=landmarks[k]
  l=min((l for l in lines if l.length>0 and l.coords[0] in main),key=lambda l:l.distance(a)+.2*l.distance(a.centroid))
  pt=nearest_points(l,a.centroid)[0]
  if pt.distance(a)>45:pt=nearest_points(l,a)[0]
  assert pt.distance(a)<45
+ sightline=LineString(nearest_points(pt,a))
+ assert not any(sightline.crosses(wall) for wall in barriers),i
+ assert campus.covers(sightline) and not any(sightline.intersection(b).length>.01 for m,b in areas.items() if m!=k),i
  print(i,round(pt.distance(a)),gps(pt.coords[0]))
  goals[i]=gps(pt.coords[0])
 data=dict(lines=[[gps(q) for q in l.coords] for l in lines],boundary=[gps(xy(q)) for q in poly],goals=goals)

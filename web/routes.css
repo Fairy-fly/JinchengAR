@@ -56,3 +56,32 @@ body main.camera #sprite.leading{transform:translateX(-50%) scale(var(--pace-sca
 #hunt [data-light=dusk] .fpilot canvas,main[data-light=dusk]:not(.camera) #sprite canvas{filter:sepia(.19) saturate(1.22) brightness(.97) drop-shadow(1px 0 4px #ffe0a85e)}
 #hunt [data-light=night] .fpilot canvas,main[data-light=night]:not(.camera) #sprite canvas{filter:brightness(.88) saturate(.83) hue-rotate(-16deg) drop-shadow(0 0 7px #d7e9ff85)}
 @media(max-height:730px){#hunt .fstage button.ftype,#hunt .fstage button.fgap{top:4px;min-height:31px}}
+
+/* Camera-only guidance sits behind the companion and above the road. */
+main:not(.camera) .route-glow,main.camera #view:has(>.route-glow) #compass,
+main.camera.onpath #view:has(>.route-glow)::after{display:none}
+.route-glow{position:absolute;inset:max(96px,calc(env(safe-area-inset-top) + 76px)) 0 var(--panel,240px);pointer-events:none;color:#fff}
+.rg-cue{position:absolute;top:0;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:9px;white-space:nowrap;background:#103f3bee;border:1px solid #ffffff70;padding:8px 16px 8px 11px;border-radius:26px;box-shadow:0 3px 9px #092c2c35;font-size:17px;font-weight:650}
+.rg-cue svg{width:27px;height:27px;fill:none;stroke:#a6ffdf;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.rg-stop .rg-cue{background:#613407f5;border-color:#ffda96}
+.rg-stop .rg-cue svg{stroke:#ffde8c}
+.rg-stop .rg-strip{display:none}
+.rg-strip{position:absolute;bottom:0;left:var(--rg-aim);width:min(40vw,176px);height:min(36%,118px);transform:translateX(-50%);transition:left .38s ease-out;overflow:hidden;filter:drop-shadow(0 2px 3px #0e3b378f)}
+.rg-strip::before{content:'';position:absolute;inset:0;background:linear-gradient(#e6fff400,#37c7a47d 65%,#8afadf22);clip-path:polygon(44% 0,56% 0,100% 100%,0 100%)}
+.rg-strip i{position:absolute;left:50%;top:var(--at);width:var(--span);height:17%;transform:translateX(-50%);clip-path:polygon(0 72%,50% 0,100% 72%,90% 100%,50% 48%,10% 100%);background:#e2fff5;animation:rg-light var(--rg-cycle) ease-in-out var(--delay) infinite}
+.rg-strip i:nth-child(1){--at:28%;--span:24%;--delay:calc(var(--rg-cycle)*.48)}
+.rg-strip i:nth-child(2){--at:52%;--span:41%;--delay:calc(var(--rg-cycle)*.24)}
+.rg-strip i:nth-child(3){--at:80%;--span:62%;--delay:0s}
+@keyframes rg-light{0%,100%{opacity:.55}40%{opacity:1;background:#fff}}
+.rg-calm .rg-strip,.rg-calm .rg-strip i{transition:none;animation:none}
+@media(prefers-reduced-motion:reduce){.rg-strip,.rg-strip i{transition:none;animation:none}}
+@media(max-height:670px){.route-glow{top:max(76px,calc(env(safe-area-inset-top) + 72px))}.rg-cue{font-size:15px;padding:5px 12px}.rg-cue svg{width:22px;height:22px}}
+@media(orientation:landscape) and (max-height:540px){.rg-cue{left:max(16px,var(--cut-left));transform:none}.rg-strip{height:min(55%,84px)}}
+/* Leave room for the foreground chevrons below the guide's feet. */
+body main.camera:has(.route-glow) #sprite.leading{bottom:calc(var(--panel) + min(8dvh,68px))}
+.rg-strip{height:min(10dvh,90px);max-height:38%}
+.rg-strip::after{content:'';position:absolute;inset:0;background:radial-gradient(circle at 23% 72%,#ffedbe 0 2px,transparent 3px),radial-gradient(circle at 73% 65%,#fff4d6 0 1.5px,transparent 2.5px),radial-gradient(circle at 32% 44%,#ffedbe 0 1px,transparent 2px),radial-gradient(circle at 66% 38%,#fff4d6 0 1px,transparent 2px)}
+@media(orientation:landscape) and (max-height:540px){.rg-strip{max-height:46%;width:112px}}
+@media(prefers-reduced-motion:no-preference){
+ body main.camera:has(.route-glow:not(.rg-calm)) #sprite.leading{transition:left .38s ease-out,transform .44s,bottom .36s ease-out}
+}

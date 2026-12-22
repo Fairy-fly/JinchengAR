@@ -280,7 +280,14 @@ public final class MainActivity extends Activity implements LocationListener {
         }
         if(req==3){
             arActive=false;fix=null;
-            if(data!=null&&data.hasExtra("error"))error("ar",data.getStringExtra("error"));
+            int index=data==null?-1:data.getIntExtra("index",-1);
+            if(index>=0&&index<=5&&index!=character){
+                character=index;
+                send("arCharacter","index",index);
+            }
+            if(result==RESULT_OK&&data!=null&&data.getBooleanExtra("legEnd",false)){
+                send("arLegEnd","turn",data.getIntExtra("turn",0),"message",data.getStringExtra("message"),"index",character);
+            }else if(data!=null&&data.hasExtra("error"))error("ar",data.getStringExtra("error"));
             else send("arClosed","confirmed",result==RESULT_OK&&data!=null&&data.getBooleanExtra("confirmed",false));
         }
     }

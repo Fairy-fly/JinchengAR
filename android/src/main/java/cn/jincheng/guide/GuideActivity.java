@@ -31,7 +31,10 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
     private int lastLake=-1;
     private long lastSample;
     private volatile float course;
-    private boolean warned,turnSoon;
+    private boolean warned;
+    private volatile boolean turnSoon;
+    private int showingTurn,character;
+    private static final String[] NAMES={"春知意","夏日花涧","秋叶漫舞","冬雪灵","时见","星眠"};
     private float lastLead;
     private long lastLeadTime;
     private long missingSince;
@@ -96,7 +99,14 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         int state=leg.update(l.getLatitude(),l.getLongitude(),l.getAccuracy(),t);
         String ahead=leg.turn==2?"折返":leg.turn<0?"左转":leg.turn>0?"右转":"核对地标";
         if(state==Direction.Leg.END){
-            fail("即将"+ahead+"，请停稳查看地图和现场标志");return;
+            if(!failed){
+                failed=true;
+                hideGuidance();
+                setResult(RESULT_OK,selection().putExtra("legEnd",true).putExtra("turn",leg.turn)
+                    .putExtra("message","即将"+ahead+"，请停稳查看地图和现场标志"));
+                finish();
+            }
+            return;
         }
         if(state!=Direction.Leg.GOOD){
             lastLake=-1;
@@ -209,15 +219,16 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         surface.setRenderer(this);
         root.addView(surface);
         int index=getIntent().getIntExtra("character",0);
+        character=index>=0&&index<NAMES.length?index:0;
         walking=getIntent().getBooleanExtra("walk",false);
-        motion.configure(walking,index==0);
+        motion.configure(walking,character==0);
         landmark=getIntent().getStringExtra("landmark");
         if(landmark==null)landmark="";
         vibrate=getIntent().getBooleanExtra("haptics",true);
         preferStill=getIntent().getBooleanExtra("reduced",false);
         power=new PowerWatch(this,this::applyPower);
         applyPower(power.low);
-        layer=new GuideLayer(this,index,reduced);
+        layer=new GuideLayer(this,character,reduced);
         root.addView(layer);
         LinearLayout ribbon=new LinearLayout(this);
         ribbon.setOrientation(LinearLayout.VERTICAL);
@@ -251,6 +262,15 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         hint.setGravity(Gravity.CENTER);
         hint.setPadding(0,0,0,dp(6));
         footer.addView(hint);
+        Button choose=action("切换花灵 · "+NAMES[character]+"  ⇄",0xff264f48,Color.WHITE);
+        choose.setOnClickListener(v->{
+            if(stopped||failed)return;
+            character=(character+1)%NAMES.length;
+            layer.select(character,reduced);
+            choose.setText("切换花灵 · "+NAMES[character]+"  ⇄");
+            setResult(RESULT_CANCELED,selection());
+        });
+        footer.addView(choose,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout actions=new LinearLayout(this);
         android.content.res.Configuration config=getResources().getConfiguration();
         boolean stacked=config.screenWidthDp<280||config.screenWidthDp<230*config.fontScale;
@@ -261,12 +281,14 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         confirm=action("我已停稳",0xffb7f4d7,0xff0c4236);
         confirm.setOnClickListener(v->{
             if(!stopped){
+                choose.setVisibility(View.GONE);
+                motion.configure(walking,character==0);
                 stopped=true;
                 if(vibrate)haptics.cue(v,"stop");
                 hideGuidance();
                 status.setText("原地缓慢转动手机，等待方向稳定");
             }else if(ready&&running&&!failed&&SystemClock.elapsedRealtime()-latestGuidance<=300&&currentHeading(SystemClock.elapsedRealtime())&&freshPosition(SystemClock.elapsedRealtime())){
-                setResult(RESULT_OK,new Intent().putExtra("confirmed",true));
+                setResult(RESULT_OK,selection().putExtra("confirmed",true));
                 finish();
             }else hideGuidance();
         });
@@ -303,11 +325,12 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
             confirm.setEnabled(false);confirm.setAlpha(.6f);
         }
     }
+    private Intent selection(){return new Intent().putExtra("index",character);}
     private void fail(String text){
         if(failed)return;
         failed=true;
         runOnUiThread(()->{
-            setResult(RESULT_CANCELED,new Intent().putExtra("error",text));
+            setResult(RESULT_CANCELED,selection().putExtra("error",text));
             finish();
         });
     }
@@ -459,9 +482,13 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
                 firstShown=now;
                 if(vibrate)haptics.cue(layer,"align");
             }
-            if(now==firstShown||showingWait!=waiting){
+            int turn=turnSoon&&leg!=null?leg.turn:0;
+            if(now==firstShown||showingWait!=waiting||showingTurn!=turn){
+                showingTurn=turn;
                 showingWait=waiting;
-                status.setText(leg==null?"已对准参考方向，请核对现场标志":
+                status.setTextColor(turn==0?Color.WHITE:0xffffdea0);
+                status.setText(turn==-1?"↰  前方左转 · 减速停稳核对":turn==1?"↱  前方右转 · 减速停稳核对":
+                    turn==2?"↶  前方折返 · 请停稳核对":leg==null?"已对准参考方向，请核对现场标志":
                     waiting?"我在前面等你 · 留意周围":"沿当前路段前进 · 注意观察周围");
             }
             if(!ready&&now-firstShown>=900){
@@ -469,6 +496,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
                 confirm.setEnabled(true);confirm.setAlpha(1);
                 confirm.setText(leg==null?"已核对，返回":walking?"结束带路":"结束领飞");
             }
+            xy[GuideLayer.TURN]=turn;
             layer.present(xy,frame,false,occlusion);
         });
     }
@@ -545,6 +573,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         if(animationStart==0)animationStart=t;
         long elapsed=t-animationStart;
         boolean still=reduced;
+        float flow=motion.flow(t,turnSoon&&leg!=null?leg.turn:0,still);
         int clip=motion.projectedClip(elapsed,still,0);
         float drift=0;
         if(leg!=null){
@@ -577,7 +606,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         cam.getProjectionMatrix(projection,0,.1f,20);
         cam.getViewMatrix(view,0);
         Matrix.multiplyMM(vp,0,projection,0,view,0);
-        float[] xy=new float[21];
+        float[] xy=new float[GuideLayer.LIGHTS+9];
         for(int i=0;i<ARROW.length;i+=2){
             float right=ARROW[i],ahead=ARROW[i+1];
             if(!project(p.tx()+ahead*x-right*z,p.ty()+.02f,p.tz()+ahead*z+right*x)||
@@ -585,6 +614,14 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
                 waitFor("请重新对准前方地面");return;
             }
             xy[i]=point[0];xy[i+1]=point[1];
+        }
+        // Project each point independently on the same plane as the shaft.
+        if(flow>=0)for(int i=0;i<3;i++){
+            float phase=(flow+i/3f)%1,d=-.40f+.74f*phase;
+            if(project(p.tx()+d*x,p.ty()+.02f,p.tz()+d*z)){
+                int j=GuideLayer.LIGHTS+3*i;
+                xy[j]=point[0];xy[j+1]=point[1];xy[j+2]=(float)Math.sin(phase*Math.PI);
+            }
         }
         float ahead=leg==null?.05f+.65f*motion.approach(elapsed,still):walking?.05f:.05f+.21f*motion.approach(elapsed,still);
         float fx=p.tx()+ahead*x-drift*z,fz=p.tz()+ahead*z+drift*x;

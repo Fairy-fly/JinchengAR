@@ -27,18 +27,33 @@ final class Direction {
             progress=start=initial;
             bearing=heading;
             double stop=Math.min(end,initial+distance);
+            boolean haveCourse=false;
+            double routeHeading=heading;
             for(int i=0;i<n;i++){
                 if(!Double.isFinite(lat[i]+lng[i])||Math.abs(lat[i])>=90||Math.abs(lng[i])>180)
                     throw new IllegalArgumentException();
                 east[i]=(lng[i]-lng0)*scale;
                 north[i]=(lat[i]-lat0)*111195;
                 if(i==0)continue;
-                double x=east[i]-east[i-1],y=north[i]-north[i-1],d=Math.hypot(x,y);
+                // Match web/geo.js segment lengths and bearings. The fixed
+                // projection above is only for local position matching.
+                double x=(lng[i]-lng[i-1])*111195*Math.cos((lat[i]+lat[i-1])*Math.PI/360);
+                double y=(lat[i]-lat[i-1])*111195,d=Math.hypot(x,y);
                 if(d>91)throw new IllegalArgumentException();
-                at[i]=at[i-1]+d;
+                at[i]=at[i-1]+(d<.05?0:d);
                 angles[i]=wrap(Math.toDegrees(Math.atan2(x,y)));
-                if(d<.05||at[i]<=start||at[i-1]>stop+.5)continue;
-                double bend=delta(angles[i],heading);
+                // The distance passed by Intent is a float (sub-mm rounding).
+                // Never replace the first turn with a later bend, or look
+                // past a verified step boundary into a different instruction.
+                if(turn!=0||d<.05||at[i]<=start+1e-7||at[i-1]>end+1e-7||
+                   at[i-1]>initial+distance+.001)continue;
+                if(!haveCourse){
+                    if(Math.abs(delta(angles[i],heading))>=35)throw new IllegalArgumentException();
+                    routeHeading=angles[i];
+                    haveCourse=true;
+                    continue;
+                }
+                double bend=delta(angles[i],routeHeading);
                 if(Math.abs(bend)>=35){
                     stop=Math.min(stop,at[i-1]);
                     turn=Math.abs(bend)>145?2:bend<0?-1:1;
@@ -56,7 +71,7 @@ final class Direction {
                 double d=at[i]-at[i-1];
                 if(d<.05)continue;
                 double dx=x-east[i-1],dy=y-north[i-1],sx=east[i]-east[i-1],sy=north[i]-north[i-1];
-                double f=Math.max(0,Math.min(1,(dx*sx+dy*sy)/(d*d)));
+                double f=Math.max(0,Math.min(1,(dx*sx+dy*sy)/(sx*sx+sy*sy)));
                 double cross=Math.hypot(dx-f*sx,dy-f*sy),s=at[i-1]+d*f;
                 if(cross<best){best=cross;match=s;angle=angles[i];}
             }
@@ -68,7 +83,7 @@ final class Direction {
                 double d=at[i]-at[i-1];
                 if(d<.05)continue;
                 double dx=x-east[i-1],dy=y-north[i-1],sx=east[i]-east[i-1],sy=north[i]-north[i-1];
-                double f=Math.max(0,Math.min(1,(dx*sx+dy*sy)/(d*d)));
+                double f=Math.max(0,Math.min(1,(dx*sx+dy*sy)/(sx*sx+sy*sy)));
                 if(Math.abs(at[i-1]+d*f-match)>20&&Math.hypot(dx-f*sx,dy-f*sy)<best+tolerance)return WEAK;
             }
             if(limit-match<=Math.max(6,accuracy*1.5))return END;

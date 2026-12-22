@@ -7,6 +7,25 @@ public class DirectionTest {
         checks++;
     }
     public static void main(String[] args){
+        for(int turn:new int[]{-1,1,2}){
+            GuideMotion lane=new GuideMotion(),corner=new GuideMotion();
+            lane.configure(true,true);corner.configure(true,true);
+            float last=0;
+            for(int t=10;t<=4010;t+=40){
+                lane.flow(t,0,false);
+                float f=corner.flow(t,turn,false);
+                check(f>=0&&f<1);
+                if(t>3500)check((f-last+1)%1<.012);
+                last=f;
+                lane.glide(t,0,-t*.001,0,false);
+                corner.glide(t,0,-t*.001,0,false);
+            }
+            check(lane.lead-corner.lead>.25f);
+            check(corner.flow(4050,turn,true)==-1);
+            check(corner.flow(4090,0,false)>.02);
+            corner.reset();
+            check(corner.flow(8000,turn,false)==0);
+        }
         check(Direction.delta(1,359)==2);
         check(Direction.delta(359,1)==-2);
         check(Direction.delta(180,0)==-180);
@@ -67,6 +86,24 @@ public class DirectionTest {
         check(leg.update(32*meter,0,4,2000)==Direction.Leg.WEAK);
         for(int i=1;i<=16;i++)check(leg.update(2*i*meter,0,4,1000+i*1000)==Direction.Leg.GOOD);
         check(leg.update(35*meter,0,4,19000)==Direction.Leg.END);
+        double[] bendLat={0,40*meter,40*meter,40*meter};
+        double[] bendLng={0,0,-.30*meter,32*meter};
+        check(new Direction.Leg(bendLat,bendLng,0,72,0,40).turn==-1);
+        check(new Direction.Leg(bendLat,bendLng,0,39.8,0,40).turn==0);
+        check(new Direction.Leg(bendLat,bendLng,0,40,0,40).turn==-1);
+        check(new Direction.Leg(new double[]{0,40*meter,0},new double[]{0,0,0},0,80,0,40).turn==2);
+        // The web tracker discards sub-5 cm segments. Their lengths must not
+        // accumulate into a false residual at the next instruction boundary.
+        double[] fineLat=new double[23],fineLng=new double[23];
+        for(int i=0;i<=20;i++)fineLat[i]=.04*i*meter;
+        fineLat[21]=fineLat[22]=40.8*meter;
+        fineLng[22]=20*meter;
+        check(new Direction.Leg(fineLat,fineLng,0,60,0,40).turn==1);
+        Direction.Leg endOnly=new Direction.Leg(new double[]{0,40*meter,40*meter},
+            new double[]{0,0,20*meter},19,26,0,21);
+        check(endOnly.turn==0);
+        check(endOnly.update(19*meter,0,4,1000)==Direction.Leg.GOOD);
+        check(endOnly.update(21*meter,0,4,2000)==Direction.Leg.END);
         for(int i=1;i<=120;i++){
             int frame=m.glide(i*33,i*.04,0,359,false);
             check(frame>=14&&frame<=29);

@@ -153,6 +153,19 @@ final class GuideMotion {
         return progress(elapsed-(spring&&!walking?LAND:0),still);
     }
     float drift,lift,lead,bank;
+    private long flowTime;
+    private float caution,flow;
+    // Ease the virtual lead and the ground lights together. Never rotate the
+    // ground arrow toward a side road before the user confirms the junction.
+    float flow(long now,int turn,boolean still){
+        long elapsed=now-flowTime;
+        flowTime=now;
+        if(still){caution=flow=0;return -1;}
+        if(elapsed<=0||elapsed>300)return flow;
+        caution+=((turn==0?0:1)-caution)*(1-Math.exp(-elapsed/420.0));
+        flow=(flow+elapsed*(1-.63f*caution)/1550f)%1;
+        return flow;
+    }
 
     /** Filter AR odometry independently of GPS. Ease out and reverse the glance on restart. */
     int glide(long t,double x,double z,double heading,boolean reduced){
@@ -256,7 +269,7 @@ final class GuideMotion {
         }
         if(reaction==0)look=Math.min(1,Math.max(0,look+dt/duration));
         if(look<1||reduced){greeting=nod=0;}
-        if(look==0)travel+=dt*(.76+.24*pace);
+        if(look==0)travel+=dt*(.76+.24*pace)*(1-.20*caution);
         double phase=t*.0028;
         double lean=Math.max(-8,Math.min(8,turn*.54))+.85*Math.sin(phase*.66);
         roll+=(lean-roll)*(1-Math.exp(-dt/130.0));
@@ -269,7 +282,7 @@ final class GuideMotion {
             // Do not move the planted feet, or relax the tracking jump gate.
             spacing=Math.max(1.78,spacing-velocity*dt*.001);
         }else if(gliding&&look==0){
-            double goal=2.25+Math.min(.46,.31*pace);
+            double goal=2.25+Math.min(.46,.31*pace)-.32*caution;
             double delta=(goal-spacing)*(1-Math.exp(-dt/730.0));
             spacing+=Math.max(-.00035*velocity*dt,Math.min(.00032*dt,delta));
         }
@@ -299,7 +312,7 @@ final class GuideMotion {
     }
     double course(){return Math.toRadians(azimuth);}
 
-    void reset(){since=sample=footprintTime=0;locked=false;}
+    void reset(){since=sample=footprintTime=flowTime=0;flow=caution=0;locked=false;}
     int check(long time,double x,double z,double yaw,double bearingError){
         if(!Double.isFinite(x+z+yaw+bearingError)){reset();return WAIT;}
         if(Math.abs(bearingError)>(locked?23:15)){

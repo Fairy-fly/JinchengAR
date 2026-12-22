@@ -54,9 +54,9 @@ function buzz(event){
  if(native?.haptic)native.haptic(event)
  else navigator.vibrate?.(event==='stop'?[26,60,26]:18)
 }
-let marker=null
+let marker=null,gestureUntil=0
 function resetPace(){
- marker=null
+ marker=null;gestureUntil=0
  spirit?.setPace(1)
  $('#sprite').style.removeProperty('--pace-scale')
 }
@@ -80,11 +80,13 @@ function accompany(safe){
  if(speed>=.32&&speed<3.6&&delta>=-1){
   if(!marker.moving){marker.departure=marker.at;marker.tidied=false}
   marker.rest=0
-  marker.pace=marker.moving?.45*marker.pace+.55*speed:speed
+  const easing=guidance.turn?Math.max(.60,Math.min(1,.6+(guidance.distance-6)/40)):1
+  const pace=speed*easing
+  marker.pace=marker.moving?.45*marker.pace+.55*pace:pace
   marker.moving=true
   spirit?.setPace(marker.pace/1.12)
   $('#sprite').style.setProperty('--pace-scale',(2.14/(2.25+Math.min(.46,.31*marker.pace))).toFixed(3))
-  play('lead')
+  if(performance.now()>=gestureUntil)play('lead')
  }else if((marker.rest=(marker.rest||0)+elapsed)>=1.2||speed>=3.6){
   if(marker.moving){
    marker.walked=at-marker.departure
@@ -112,7 +114,7 @@ function theme(){
  $('#gpsmap').hidden=!live||cam
 }
 function sync(){focus(place,start,route,step,overview,previewBlock)}
-const label=p=>p.name
+const label=p=>returnTrip&&p===place?'出发点附近':p.name
 const {placeKey,savedPlace}=Campus
 const restored=keys=>keys.map(savedPlace).filter(Boolean)
 window.currentGuide=()=>cfg.who
@@ -139,7 +141,7 @@ document.addEventListener('click',e=>{
  window.dispatchEvent(new CustomEvent('travelmode',{detail:cfg.travel}))
 })
 const journeys={
- dorm:['找寝室','2栋、东园2栋','按楼号选园区，带你到公共入口。无需输入寝室号。','pin'],
+ dorm:['找寝室','2栋、东园2栋','按园区和楼号查楼，未标定的楼栋按地标找路。','pin'],
  class:['找教学楼','X305、A教、信义大楼','可用教室号查楼，导航到教学楼为止。','class'],
  meeting:['找会场','101会议室、500报告厅','按会议通知查找所在建筑，导航到楼为止。','card']
 }
@@ -168,7 +170,8 @@ function draw(move=true){
    '<nav>'+restored([...new Set([...cfg.recent,17,0,6,41])]).slice(0,5).map(p=>btn('pick',label(p),'short',placeKey(p))).join('')+'</nav>'
  }else if(mode==='detail'){
   html=bar('<h2>'+dest+'</h2>',round('fav','star',cfg.fav.includes(placeKey(place))?'取消收藏':'收藏',cfg.fav.includes(placeKey(place))?'primary':''))+
-   '<p>'+place.location+'</p>'+row(btn('detail','认楼与说明'),btn('plan','去这里','primary'))
+   '<p>'+place.location+'</p>'+row(btn('detail','认楼与说明'),btn('plan','去这里','primary'))+
+   (!blocked.size&&targets.includes(place.id)?btn('osm','从当前位置出发 · GPS 试用','link'):'')
  }else if(mode==='blocked'){
   html='<h2>没有可用的绕行路线</h2><p>已避开 '+blocked.size+' 段道路。请停下查看现场标志，改选起点或检查避开列表。</p>'+row(btn('avoid','查看避开列表'),btn('origin','更换起点','primary'))
  }else if(mode==='plan'){
@@ -177,20 +180,22 @@ function draw(move=true){
    (blocked.size?btn('avoid','已避开 '+blocked.size+' 段 · 查看','link'):'')+
    (track&&!blocked.size?btn('live','沿本地实走轨迹导航 · '+Math.round(length(track))+' 米','link'):'')+
    window.travelOptions()+row(btn('steps','分步路书'),btn('walk','按地标出发','primary'))+
-   row(btn('verified','入口与无台阶','link'),...(!blocked.size&&targets.includes(place.id)?[btn('osm','GPS 引路 · 试用','link')]:[]))
+   row(btn('verified','入口与无台阶','link'),...(!blocked.size&&targets.includes(place.id)?[btn('osm','从当前位置出发 · GPS 试用','link')]:[]))+
+   (!blocked.size&&!targets.includes(place.id)&&!track?'<p>此处暂无 GPS 路线，请按地标找路。</p>':'')
  }else if(mode==='walk'&&inspected){
   html=showInspected()
  }else if(mode==='walk'&&live){
-  html=bar('<b>'+(usingOSM?'GPS · 至地标附近':'本地实走轨迹')+'</b>',btn('back','退出定位','link'))+
+  html=bar('<b>'+(returnTrip?'GPS · 返回出发路段':usingOSM?'GPS · 至地标附近':'本地实走轨迹')+'</b>',btn('back','退出定位','link'))+
    '<h2 id="liveHeading">等待定位</h2><p id="distance"></p>'+
-   row(btn('plan','路书'),btn('cam',cam?'地图':'看前方'),...(native?[btn('ar','AR')]:[]),btn('reached','到了','primary'))
+   row(returnTrip||start.id===place.id?btn('home','结束'):btn('plan','路书'),btn('cam',cam?'地图':'看前方'),...(native?[btn('ar',legNotice?'继续 AR':'AR')]:[]),btn('reached','到了','primary'))+
+   (legNotice?'<p id="legNotice">'+esc(legNotice)+'</p>':'')
  }else if(mode==='walk'){
   const s=route.steps[step],end=step===route.steps.length-1
   html=bar(btn('steps',`地标 ${step+1} / ${route.steps.length} · 示意`,'link'),btn('lost','走错或不通','link'))+
   `<h2>${s.text}</h2><progress value="${step+1}" max="${route.steps.length}"></progress><p id="distance"></p>`+
   row(btn('prev',step?'上一步':'路线'),btn('cam',cam?'地图':'看前方'),btn('next',end?'确认到达':'下一步','primary'))
  }else if(mode==='arrive'){
-  html='<div class="eyebrow">已确认到达</div><h2>'+dest+'</h2><p>本次引导已结束。</p>'+row(btn('return','返程'),btn('onward','下一程','primary'))+
+  html='<div class="eyebrow">已确认到达</div><h2>'+dest+'</h2><p>'+(gpsOrigin?'返程会从当前位置重新规划，带你回到出发时的路段附近。':'本次引导已结束。')+'</p>'+row(btn('return',gpsOrigin?'GPS 返程':'返程'),btn('onward','下一程','primary'))+
    ([17,27,18,6,3,4].includes(place.parentId??place.id)?btn('clue',icon('target')+' 看看此处的寻宝线索','link'):'')
  }
  panel.innerHTML=html
@@ -205,7 +210,7 @@ function draw(move=true){
  }
  if(move&&!live)sync()
  try{
-  if(route&&!inspected)sessionStorage.setItem('journey',JSON.stringify({from:start.id,to:place.id,blocked:[...blocked],step:live?-1:step,time:Date.now()}))
+  if(route&&!inspected&&!usingOSM)sessionStorage.setItem('journey',JSON.stringify({from:start.id,to:place.id,blocked:[...blocked],step:live?-1:step,time:Date.now()}))
   else sessionStorage.removeItem('journey')
  }catch{}
  updateStatus()
@@ -213,7 +218,7 @@ function draw(move=true){
 function chooseDestination(p){
  p=building(p)
  if(!p)return
- if(route||mode==='blocked'){
+ if(route||live||mode==='blocked'){
   if(placeKey(p)===placeKey(place)){detail();return}
   if(!confirm('结束当前路线、清除本次避让并查看新地点？'))return
  }
@@ -234,6 +239,8 @@ function pick(p){
  save();draw();play('curious')
 }
 function plan(){
+ if(returnTrip){home();return}
+ if(live&&start.id===place.id){stopCamera();stopLive();mode='detail';route=null;draw();return}
  stopCamera();stopLive()
  if(start.id===place.id){isOrigin=true;search(true);return}
  previewBlock=null;overview=false
@@ -267,8 +274,7 @@ function advance(i){
  close()
  if(i<0){plan();return}
  if(i>=route.steps.length){
-  stopCamera();stopLive();overview=false;mode='arrive';route=null;step=-1;draw()
-  play(arrivalGesture(place.name,cfg.who));speak('已到达'+place.name);return
+  finishTrip();return
  }
  mode='walk';step=i;draw()
  const t=route.steps[i].text
@@ -278,6 +284,11 @@ function advance(i){
  else if(turn){signal(turn,'lead');buzz('turn')}
  else play('lead')
  speak(t)
+}
+function finishTrip(){
+ const departure=usingOSM?gpsOrigin:null
+ stopCamera();stopLive();gpsOrigin=departure;overview=false;mode='arrive';route=null;step=-1;draw()
+ play(arrivalGesture(place.name,cfg.who));speak('已到达'+place.name)
 }
 function search(origin=false,q='',cat='',task=''){
  mission=task
@@ -319,14 +330,16 @@ function more(){
  (place?btn('common','设为常用起点 · '+place.name,'item')+btn('detail','查看目的地','item')+btn('report','纠错或反馈道路封闭','item')+btn('home','结束并回到首页','item'):'')+
  (low?'<p>正在省电，花灵动作已暂停。</p>':'')+'<h3>偏好</h3><p>常用起点　'+P[cfg.origin].name+'</p>'+row(...themes.map((t,i)=>btn('theme',t,cfg.theme===i?'primary':'',i)))+
  [['large','放大路书文字'],['contrast','高对比路书'],['lefty','左手操作'],['still','减少动态效果'],['haptics','路口振动提醒（设备支持时）'],['sound','语音播报（需系统语音支持）']].map(([k,t])=>`<label class="item"><span class="grow">${t}</span><input type="checkbox" data-setting="${k}" ${cfg[k]?'checked':''}></label>`).join('')+
- (location.protocol!=='file:'?btn('field','实地核验与试走记录','item'):'')+btn('install','安装与离线使用','item')+btn('packages','入口与通行资料','item')+btn('survey',record?(locating?'正在记录 · 点击查看':'记录暂停 · 点击继续'):'定位与实走轨迹','item')+btn('reports','本地反馈 · '+cfg.reports.length,'item')+btn('help','使用帮助与权限','item')+'<p>AR 锦城引路　0.21.0 · 非官方校园导览<br>© OpenStreetMap contributors · ODbL<br>https://www.openstreetmap.org/copyright<br>沙盘依据校园资料制作，未完成实地标定。</p>')
+ (location.protocol!=='file:'?btn('field','实地核验与试走记录','item'):'')+btn('install','安装与离线使用','item')+btn('packages','入口与通行资料','item')+btn('survey',record?(locating?'正在记录 · 点击查看':'记录暂停 · 点击继续'):'定位与实走轨迹','item')+btn('reports','本地反馈 · '+cfg.reports.length,'item')+btn('help','使用帮助与权限','item')+'<p>AR 锦城引路　0.22.0 · 非官方校园导览<br>© OpenStreetMap contributors · ODbL<br>https://www.openstreetmap.org/copyright<br>沙盘依据校园资料制作，未完成实地标定。</p>')
 }
 function help(){
  show('使用帮助',`<h3>先选地点，再选起点</h3><p>双指缩放、拖动沙盘，或按课程代码搜索。地点页可收藏或查看建筑说明。在路线页点击起点即可更换。行走时按路口手动翻步，走错时从附近地标重新规划。</p>
- <h3>相机与 AR</h3><p>停在安全位置再打开「看前方」。示意路书只显示地标提示。沿自己记录的 GPS 轨迹可启用方向指示。在受支持的安卓设备上还可投放短距地面箭头。精度差时请回地图。</p>
+ <h3>当前位置与返程</h3><p>有「从当前位置出发」的地点可尝试 GPS。只引到附近路段，未实走核验。到达后核对标牌，点「到了」确认。GPS 返程从当前位置重新规划至出发路段，此点仅本次保留。</p>
+ <h3>相机与 AR</h3><p>在安全处停稳再打开「看前方」，将手机竖起对准道路。相机画面提供方向提示，示意路书只显示地标。支持的安卓设备可点「AR」识别地面。路口请先收起手机核对现场，再继续引导。</p>
  <h3>本机数据</h3><p>位置只在请求时用于轨迹，照片不上传。轨迹包含精确坐标，导出前请确认分享对象。浏览器请在网站设置中管理权限，清除站点数据会清除本机记录。</p>${native?btn('permissions','打开系统设置','item'):''}`)
 }
-let outdoor=null,targets=[],usingOSM=false,locating=false
+let outdoor=null,outdoorToPoint=null,targets=[],usingOSM=false,locating=false
+let gpsOrigin=null,returnTrip=false,legNotice=''
 let campusScope=null
 // Use road junctions and landmark outlines in the same WGS84 frame as the tracker.
 function scenery(lines,shapes){
@@ -400,7 +413,7 @@ const outdoorReady=import('./data/outdoor.js').then(m=>{
  // Approx. 20 m to accommodate gate measurements at the map boundary.
  campusScope={south:Math.min(...lat)-.00018,north:Math.max(...lat)+.00018,
   west:Math.min(...lng)-.00021,east:Math.max(...lng)+.00021,places:P}
- outdoor=m.outdoor;targets=m.targets;if(mode==='plan')draw(false)
+ outdoor=m.outdoor;outdoorToPoint=m.outdoorToPoint;targets=m.targets;if(mode==='plan'||mode==='detail')draw(false)
 }).catch(()=>{})
 function report(){
  show('记录现场情况',`<p>${place.name} · 记录只保存在本机，不修改他人的路线。</p><select id="kind"><option>位置错误</option><option>道路封闭</option><option>入口变更</option><option>门店搬迁</option><option>其他</option></select><textarea id="desc" rows="4" maxlength="500" placeholder="路口名称、变化和日期"></textarea>`+btn('store','保存到本地','primary'))
@@ -462,38 +475,87 @@ function stopGps(){
  watch=null;locating=false;pos=null;headingTime=0
 }
 function stopLive(){
+ gpsOrigin=null;returnTrip=false;legNotice=''
  quiet=null;greeted.clear()
  resetPace()
  if((live||usingOSM)&&!record)stopGps()
  live=false;inspected=null;guidance=null;matching=null;track=null;usingOSM=false;spoken='';silence()
 }
-function reliable(){return valid(pos)&&Date.now()-pos.time<12000&&Date.now()-pos.time>=-1000}
+function reliable(){return valid(pos)&&pos.precise!==false&&Date.now()-pos.time<12000&&Date.now()-pos.time>=-1000}
+// Keep the departure on the walkable graph in memory only. Never substitute
+// the selected landmark for a missing GPS origin or reverse a stale path.
+function beginGPS(back){
+ if(blocked.size||live||!place||(back?!gpsOrigin:!targets.includes(place.id)))return
+ close();stopCamera()
+ if(!back)gpsOrigin=null
+ returnTrip=back;usingOSM=live=true
+ route=null;track=null;matching=null;guidance=null;legNotice=''
+ mode='walk';step=0;overview=false
+ draw(false);play('wait');gps();followGPS();updateStatus()
+}
+function currentPath(){return returnTrip?outdoorToPoint(pos,gpsOrigin):outdoor(pos,place.id)}
+function lastMeters(){
+ if(returnTrip)return '已靠近出发路段，请核对周边地标。'
+ if(usingOSM){
+  if(place.id===0)return '终点在校内路段。请找和平大楼与四维大楼之间的广进门，核对门名。'
+  if(place.id===1)return '终点在校内路段。请找体育馆与至善大楼之间的严出门，核对门名。'
+  if([31,34,35,36,96].includes(place.id))return '篮球场和食堂的定位点仅差约 5 米。'+(place.id===31?'请找田径场和食堂之间的篮球架。':'请核对田径场旁的食堂楼招牌。')
+ }
+ return '请根据现场标志确认「'+esc(place.name)+'」。'+esc(place.location||'')
+}
+function checkArrival(confirm){
+ if(!live||inspected)return
+ const ok=reliable()&&pos.accuracy<=12&&!(pos.speed>=3.6)
+ if(!ok||!guidance?.arriving||!track?.length||vector(pos,track.at(-1)).distance>12){
+  const remain=ok&&Number.isFinite(guidance?.remaining)?'路线约剩 '+Math.ceil(guidance.remaining)+' 米。':'请等待稳定的室外定位。'
+  show('还不能确认到达','<p>'+remain+'请在终点附近核对现场标志。可随时结束导航。</p>'+row(btn('home','结束导航'),btn('close','继续导航','primary')))
+  return
+ }
+ if(!confirm){
+  show('核对终点','<p>'+lastMeters()+'</p>'+row(btn('close','继续导航'),btn('confirmGPS','确认到达','primary')))
+  return
+ }
+ close()
+ if(returnTrip){home();play('arrive');note('已回到出发点附近，返程结束');return}
+ finishTrip()
+}
+function nearTurn(g){return !!g?.turn&&g.distance<=Math.max(6,pos.accuracy*1.5)}
 function followGPS(){
  if(!live)return
  if(!reliable()){guidance=null;matching?.pause('定位不稳定');return}
  if(usingOSM&&!track){
-  track=outdoor(pos,place.id)
-  if(!track?.length){plan();note('定位超出连通路网，请按地标出发');return}
+  track=currentPath()
+  if(!track?.length){
+   if(returnTrip){home();note('无法连通出发路段，已结束返程。请核对现场路标。')}
+   else{plan();note('定位超出连通路网，请按地标出发')}
+   return
+  }
+  if(!gpsOrigin)gpsOrigin={lat:track[0].lat,lng:track[0].lng}
  }
  if(!track)return
  matching??=tracker(track)
  guidance=matching.update(pos)
  if(guidance.reroute&&usingOSM){
-  const next=outdoor(pos,place.id)
+  const next=currentPath()
   if(next?.length){
    track=next;matching=tracker(track);guidance=matching.update(pos)
-   note('已重新规划至地标附近的路线');spoken=''
+   resetPace();note(returnTrip?'已重新规划返程路线':'已重新规划至地标附近的路线');spoken=''
   }
  }
- const cue=guidance.pause||guidance.uncertain?'请停下核对地标':guidance.arriving?'请核对建筑标志':guidance.distance<20&&guidance.turn?'前方路口'+guidance.turn:''
- if(cue!==spoken&&cue){
+ const cue=guidance.pause||guidance.uncertain||nearTurn(guidance)?'请停下核对地标':guidance.arriving?(returnTrip?'请核对出发路段':'请核对建筑标志'):guidance.distance<=22&&guidance.turn?'前方路口'+guidance.turn:''
+ if(cue!==spoken&&cue&&!(pos.speed>=3.6)){
   speak(cue)
-  resetPace()
   const turn=cue.includes('左')?'left':cue.includes('右')?'right':''
-  if(turn&&canPoint()&&Date.now()-headingTime<2500){if(cam)play(turn==='left'?'bankLeft':'bankRight');else signal(turn,'wait');buzz('turn')}
-  else{play('check');buzz('stop')}
+  if(turn&&canPoint()&&Date.now()-headingTime<2500){
+   // Let the first turn animation finish before the next position heartbeat.
+   updateStatus()
+   gestureUntil=performance.now()+(cam?1100:1650)
+   if(cam)play(turn==='left'?'bankLeft':'bankRight')
+   else signal(turn,marker?.moving?'lead':'wait')
+   buzz('turn')
+  }else{resetPace();play('check');buzz('stop')}
  }
- spoken=cue
+ spoken=pos.speed>=3.6?'':cue
 }
 window.onJincheng=e=>{
  if(['location','error','weakLocation'].includes(e.type))window.dispatchEvent(new CustomEvent('campusfix',{detail:e}))
@@ -510,7 +572,15 @@ window.onJincheng=e=>{
   followGPS()
  }else if(e.type==='heading'){heading=e.heading;cameraFacing=e.cameraFacing;headingTime=Date.now()}
  else if(e.type==='headingLost'){headingTime=0;cameraFacing=false}
- else if(e.type==='weakLocation'){guidance=null;note(e.message)}
+ else if(e.type==='weakLocation'){guidance=null;pos=null;matching?.pause();note(e.message)}
+ else if(e.type==='arCharacter'&&Number.isInteger(e.index)&&names[e.index]){
+  cfg.who=e.index;save();spirit?.setCharacter(e.index);draw(false)
+ }else if(e.type==='arLegEnd'&&live){
+  const action=({'-1':'左转','1':'右转','2':'折返'})[e.turn]
+  legNotice=action?'停步核对路口，确认'+action+'后可继续 AR。':e.message||'请核对现场标志。'
+  guidance=null;matching=null;pos=null;headingTime=0;resetPace();play('check');draw(false)
+  if(inspected)note(legNotice)
+ }
  else if(e.type==='power'){low=e.low;spirit?.setStill(cfg.still||low)}
  else if(e.type==='error'){
   if(e.source==='location'){
@@ -536,39 +606,48 @@ function updateStatus(){
  }
  const g=guidance,good=live&&g&&reliable()
  if(live&&!cam)paintGPS($('#gpsmap'),track||[],reliable()?pos:null,Date.now()-headingTime<4000?heading:null)
- const safe=good&&!g.pause&&!g.arriving&&!g.uncertain&&canPoint()
+ const near=good&&nearTurn(g)
+ const safe=good&&!g.pause&&!g.arriving&&!g.uncertain&&!(pos.speed>=3.6)&&canPoint()
  const aligned=safe&&cameraFacing&&Date.now()-headingTime<2500&&Number.isFinite(heading)
  const offset=aligned?(g.bearing-heading+540)%360-180:0
  if(live){
-  const clear=safe&&!spoken&&Date.now()-headingTime<2500&&Number.isFinite(heading)&&(!cam||aligned&&Math.abs(offset)<65)
+  const clear=safe&&!near&&Date.now()-headingTime<2500&&Number.isFinite(heading)&&(!cam||aligned&&Math.abs(offset)<25)
   accompany(clear)
-  noticeScenery(clear&&(!cam||Math.abs(offset)<25))
+  noticeScenery(clear&&!spoken)
  }
  const d=good?Math.round(g.distance):0
  if($('#liveHeading'))$('#liveHeading').textContent=!good?'等待室外定位':g.pause||(
-  g.arriving?'请核对入口':g.uncertain?'停步核对现场标志':g.turn?d+' 米后'+g.turn:'沿路前行约 '+d+' 米')
+  pos.speed>=3.6?'请停稳后核对位置':g.arriving?(returnTrip?'请核对出发路段':'请核对现场标志'):g.uncertain?'停步核对现场标志':near?'停步核对 · '+g.turn:g.turn?d+' 米后'+g.turn:'沿路前行约 '+d+' 米')
  const cue=panel.querySelector('.cue h2')
  if(cue){
   const turn=cue.textContent.match(/左转|右转|向左转|向右转/)
   cue.dataset.turn=turn?(turn[0].includes('左')?'left':'right'):''
  }
- const t=good?(g.pause?'自动进度已暂停':g.arriving?'接近终点，确认后再点「到了」':'约剩 '+Math.round(g.remaining)+' 米 · '+Math.max(1,Math.ceil(g.remaining/70))+' 分钟')+' · 精度 ±'+Math.round(pos.accuracy)+' 米':live?'定位精度不足，可点「路书」改用手动引导':'按现场标志手动翻步 · 路线未实测'
+ const t=good?(g.pause?'自动进度已暂停':g.arriving?(pos.accuracy>12?'等待定位精度提高至 12 米内':'接近终点，确认后再点「到了」'):'约剩 '+Math.round(g.remaining)+' 米 · '+Math.max(1,Math.ceil(g.remaining/70))+' 分钟')+' · 精度 ±'+Math.round(pos.accuracy)+' 米':live?'请在室外开启精确定位，等待信号稳定':'按现场标志手动翻步 · 路线未实测'
  $('#distance').textContent=inspected&&!locating?'按实测路书手动翻步，未开启定位':(usingOSM?'© OpenStreetMap contributors · ':'')+t
  if(cam){
   const cue=$('#compass'),actor=$('#sprite')
-  const visible=aligned&&Math.abs(offset)<65&&!cfg.still&&!low
+  // At a corner the heading crosses the old leg's visibility limit. Keep
+  // a stationary companion, without projecting a forward path or guessing a turn.
+  const holding=near&&pos.accuracy<=12&&!(pos.speed>=3.6)&&canPoint()&&cameraFacing&&
+   Date.now()-headingTime<2500&&Number.isFinite(heading)
+  const facing=aligned&&Math.abs(offset)<25
+  const visible=(facing||holding)&&!cfg.still&&!low
+  window.routeGlow?.({active:!!(facing||holding),offset:holding?0:offset,turn:facing?g.turn:'',distance:g?.distance,near,reduced:cfg.still||low,pace:marker?.moving?marker.pace:0})
   actor.classList.toggle('leading',visible)
   if(visible){
-   const aim=(50+offset*.46).toFixed(1)+'%'
+   const aim=(holding?50:50+offset*.46).toFixed(1)+'%'
    actor.style.setProperty('--aim',aim)
    $('main').style.setProperty('--aim',aim)
   }
-  $('main').classList.toggle('onpath',visible&&Math.abs(offset)<25&&!spoken)
-  if(aligned){
+  $('main').classList.toggle('onpath',!!visible&&!near)
+  if(holding){
+   cameraLost=0;cue.textContent='停步核对现场路标'
+  }else if(aligned){
    cameraLost=0
    if(!cue.querySelector('b'))cue.innerHTML='<b>↑</b><span></span>'
    cue.querySelector('b').style.transform='rotate('+offset+'deg)'
-   cue.querySelector('span').textContent=Math.abs(offset)<25?'方向提示 · 沿路前行':offset<0?'向左转动手机':'向右转动手机'
+   cue.querySelector('span').textContent=facing?'方向提示 · 沿路前行':offset<0?'向左转动手机':'向右转动手机'
   }else{
    cue.textContent=safe?'请竖持手机并核对朝向':'请对照现场标牌'
    if(live){
@@ -583,6 +662,7 @@ function updateStatus(){
 let cameraLost=0
 setInterval(updateStatus,1500)
 function stopCamera(){
+ window.routeGlow?.({active:false})
  cameraLost=0;$('#sprite').classList.remove('leading');$('#compass').textContent=''
  request++;stream?.getTracks().forEach(t=>t.stop());stream=null
  $('video').srcObject=null;cam=false;$('#compass').hidden=$('video').hidden=true;$('main').classList.remove('camera','onpath')
@@ -613,13 +693,13 @@ function canPoint(){
 }
 function ar(){
  if(!canPoint()){note('请先核对路段，台阶和过街处暂停指引');return}
- if(!native||!live||!reliable()||!guidance||guidance.arriving||guidance.pause||guidance.uncertain||Date.now()-headingTime>2500){note('请停步，确认设备方向和室外定位稳定');return}
+ if(!native||!live||!reliable()||pos.speed>=3.6||!guidance||guidance.arriving||guidance.pause||guidance.uncertain||!Number.isFinite(heading)||Date.now()-headingTime>2500){note('请停步，确认设备方向和室外定位稳定');return}
  if(guidance.distance<Math.max(10,pos.accuracy*2)){note('距转弯或终点过近，请直接核对地标');return}
  close();stopCamera();native.setTravelMode?.(window.travelMode());native.selectCharacter(cfg.who);native.prepareGuide?.(inspected?.steps?.[step]?.text||'',!!cfg.still,!!cfg.haptics)
  native.prepareFlight?.(JSON.stringify({points:track.map(p=>[p.lat,p.lng]),
   lakes:surroundings?.sights.filter(([kind])=>kind==='water').map(([,name,outline])=>outline),
   progress:guidance.progress,end:inspected?length(inspected.points.slice(0,inspected.steps[step].index+1)):length(track)}))
- native.openAR(guidance.bearing,guidance.distance,place.name)
+ legNotice='';native.openAR(guidance.bearing,guidance.distance,label(place))
 }
 let awayAt=null,lastReunion=-Infinity
 function leave(){
@@ -689,7 +769,7 @@ function run(go,id){
  case 'cat':category=id;query='';$('#query').value='';list();break
  case 'pick':chooseDestination(savedPlace(Number.isInteger(i)?i:id));break
  case 'result':if(isOrigin)pick(results[i]);else chooseDestination(results[i]);break
- case 'common':cfg.origin=place.id;save();if(!route)start=place;close();note('已设置常用起点');break
+ case 'common':cfg.origin=place.id;save();if(!route&&!live)start=place;close();note('已设置常用起点');break
  case 'clear':cfg.recent=[];save();list();draw(false);break
  case 'fav':{const k=placeKey(place);cfg.fav=cfg.fav.includes(k)?cfg.fav.filter(n=>n!==k):[k,...cfg.fav];save();draw(false);break}
  case 'detail':detail();break
@@ -699,12 +779,13 @@ function run(go,id){
  case 'help':help();break
  case 'permissions':native.settings();break
  case 'plan':plan();break
- case 'swap':case 'return':[start,place]=[place,start];plan();break
+ case 'return':if(gpsOrigin){beginGPS(true);break}
+ case 'swap':[start,place]=[place,start];plan();break
  case 'steps':steps();break
  case 'walk':advance(0);break
  case 'prev':advance(step-1);break
  case 'next':advance(step+1);break
- case 'reached':advance(route.steps.length);break
+ case 'reached':case 'confirmGPS':checkArrival(go==='confirmGPS');break
  case 'step':advance(i);break
  case 'packages':packages();break
  case 'rollback':reviewPack(localBank.backup);break
@@ -753,7 +834,8 @@ function run(go,id){
  case 'share':download({key:id,pts:cfg.tracks[id]});break
  case 'delete':if(confirm('删除本机的这条轨迹？')){delete cfg.tracks[id];save();if(mode==='plan')plan();survey()}break
  case 'use':close();blocked.clear();[start,place]=id.split('-').map(k=>P[k]);plan();break
- case 'live':case 'osm':if(blocked.size)break;usingOSM=go==='osm';if(usingOSM)track=null;live=true;gps();advance(0);followGPS();updateStatus();break
+ case 'osm':beginGPS(false);break
+ case 'live':if(blocked.size)break;live=true;advance(0);gps();followGPS();updateStatus();break
  }
 }
 document.addEventListener('click',e=>{
@@ -952,7 +1034,7 @@ function showInspected(){
  const item=inspected.steps[step],n=inspected.steps.length
  return bar(btn('reviewBack','‹ 实测路书','link'),btn('reviewGPS',locating?'停用 GPS':'开启 GPS','link'),btn('reviewAvoid','这里不通','link'))+
   `<h2>${esc(item.text)}</h2>`+bar(`<small>${step+1} / ${n} · ${esc(inspected.entrance)}</small>`,btn('reviewPhoto','来向照片','link'))+'<p id="distance"></p>'+
-  row(btn('reviewPrev','上一步'),btn('cam',cam?'地图':'看前方'),...(native?[btn('ar','AR')]:[]),btn('reviewNext',step===n-1?'到达':'下一步','primary'))
+  row(btn('reviewPrev','上一步'),btn('cam',cam?'地图':'看前方'),...(native?[btn('ar',legNotice?'继续 AR':'AR')]:[]),btn('reviewNext',step===n-1?'到达':'下一步','primary'))
 }
 
 

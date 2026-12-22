@@ -7,24 +7,30 @@ import android.view.View;
 
 /** Ground projected arrow plus a camera-facing full-body sprite at the projected footpoint. */
 final class GuideLayer extends View {
-    static final int FOOT_X=14,FOOT_Y=15,HEIGHT=16;
+    static final int FOOT_X=14,FOOT_Y=15,HEIGHT=16,TURN=21,LIGHTS=22;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
     private final Path arrow=new Path();
+    private final Path upcoming=new Path();
     private final RectF bounds=new RectF();
-    private final SpiritFrames frames;
+    private SpiritFrames frames;
     private final float density;
     private float[] xy;
     private int frame;
     private boolean aiming;
     private Path occlusion;
-    private final int character;
+    private int character;
     private static final int[] CONTACT={477,475,478,478,478,478,479,479,476,474,478,478,478,478,482,482};
     private int lastGain=-1;
     private ColorFilter tint;
     GuideLayer(Context context,int index,boolean reduced){
         super(context);
-        character=index;
         density=getResources().getDisplayMetrics().density;
+        select(index,reduced);
+    }
+    void select(int index,boolean reduced){
+        if(frames!=null)frames.close();
+        character=index;
+        Context context=getContext();
         boolean low=context.getSystemService(ActivityManager.class).isLowRamDevice();
         frames=new SpiritFrames(this,index,low||reduced);
         frames.frame(reduced?42:1);
@@ -60,13 +66,46 @@ final class GuideLayer extends View {
         for(int i=2;i<FOOT_X;i+=2)arrow.lineTo(xy[i],xy[i+1]);
         arrow.close();
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(0xed088571);
+        int turn=(int)xy[TURN];
+        paint.setColor(turn==0?0xed088571:0xf69f5114);
         c.drawPath(arrow,paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeJoin(Paint.Join.ROUND);
         paint.setStrokeWidth(3*density);
         paint.setColor(Color.WHITE);
         c.drawPath(arrow,paint);
+        paint.setStyle(Paint.Style.FILL);
+        float shaft=(float)Math.hypot(xy[6]-xy[8],xy[7]-xy[9]);
+        float radius=Math.min(4*density,shaft*.14f);
+        for(int i=LIGHTS;i<xy.length;i+=3){
+            float strength=xy[i+2];
+            if(strength<=0)continue;
+            paint.setColor(Color.argb((int)(65*strength),255,245,184));
+            c.drawCircle(xy[i],xy[i+1],radius*1.85f,paint);
+            paint.setColor(Color.argb((int)(245*strength),255,255,229));
+            c.drawCircle(xy[i],xy[i+1],radius,paint);
+        }
+        // A separate edge marker previews a turn without implying a crossing
+        // at the ground arrow. A U-turn never borrows a right-turn marker.
+        if(Math.abs(turn)==1){
+            float sideX=turn<0?18*density:getWidth()-18*density;
+            float midY=getHeight()*.44f;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            for(int i=0;i<2;i++){
+                float end=sideX-turn*i*13*density;
+                upcoming.rewind();
+                upcoming.moveTo(end-turn*9*density,midY-12*density);
+                upcoming.lineTo(end,midY);
+                upcoming.lineTo(end-turn*9*density,midY+12*density);
+                paint.setColor(0xeb583521);
+                paint.setStrokeWidth(8*density);
+                c.drawPath(upcoming,paint);
+                paint.setColor(i==0?0xffffdc88:0xfffff4d1);
+                paint.setStrokeWidth(4*density);
+                c.drawPath(upcoming,paint);
+            }
+        }
         Bitmap image=frames.frame(frame);
         if(image==null)return;
         float x=xy[FOOT_X],y=xy[FOOT_Y],h=xy[HEIGHT],half=h*.375f;
@@ -74,7 +113,7 @@ final class GuideLayer extends View {
         // A higher hover casts a lighter, broader contact shadow.
         float flight=xy.length>18?xy[17]:0;
         boolean walking=xy.length>19&&xy[19]==1;
-        float radius=h*((walking?.112f:.15f)+.18f*flight);
+        radius=h*((walking?.112f:.15f)+.18f*flight);
         if(occlusion!=null){c.save();c.clipOutPath(occlusion);}
         for(int i=4;i>0;i--){
             float r=radius*(.45f+i*.22f);
