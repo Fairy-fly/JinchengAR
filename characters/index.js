@@ -11,9 +11,12 @@ const pi=Math.PI
 // Travel poses use the same canvas, image cache and clock as gestures.
 // Reverse the turning sequence on interruption rather than cutting to the face.
 const paces=[1,1.12,.95,.87,.92,.89]
-// Both actions share the planted, over-the-shoulder pose at frame 41.
+// Shoulder gestures use pose 41. The lakeside glance starts at rear pose 13.
 const introduction={first:119,count:24,fps:15,name:'introduce'}
 const hem={first:143,count:32,fps:14,name:'skirt'}
+const lake={first:175,count:24,fps:13,name:'lake'}
+const welcome={first:199,count:32,fps:14,name:'welcome'}
+const details=new Map([introduction,hem,lake,welcome].map(d=>[d.name,d]))
 function journey(id,frame,canvas,mode){
  let state='front',intent='face',phase=0,clock=0,speed=1,glanceIn=0,waiting=0,stalled=0,pending=0
  let bank=0,roll=0,shift=0,bankTime=0,air=0,beat=0
@@ -21,12 +24,14 @@ function journey(id,frame,canvas,mode){
  // A reversible takeoff connects them to the rear flight cycle.
  let ground=1
  let requested=1,adaptive=false
- let gesture=0,ack=0,present=null,lower=0,detail=introduction
+ let gesture=0,ack=0,present=null,lower=0,detail=introduction,finish=false
  const navigating=!!canvas.closest?.('#sprite')
  function presentation(value){
   present=value
   canvas.dataset.introducing=value!==null&&detail===introduction?'1':'0'
   canvas.dataset.tidying=value!==null&&detail===hem?'1':'0'
+  canvas.dataset.lakeside=value!==null&&detail===lake?'1':'0'
+  canvas.dataset.welcoming=(value!==null&&detail===welcome)||finish?'1':'0'
  }
  presentation(null)
  function setPace(value){
@@ -43,6 +48,8 @@ function journey(id,frame,canvas,mode){
   canvas.dataset.glancing=curious?'1':'0'
  }
  function releaseGlance(){
+  finish=false
+  canvas.dataset.welcoming='0'
   lower=0
   if(present!==null){presentation(null);intent='wait'}
   curious=false;straight=0
@@ -70,22 +77,32 @@ function journey(id,frame,canvas,mode){
  }
  report()
  function switchTo(next,t=0){
-  state=next;phase=t;canvas.dataset.action=name()
+  state=next;phase=t;canvas.dataset.action=next==='faceUser'?'turnBack':name()
   gesture=ack=0;canvas.dataset.expression=''
  }
  function request(command){
-  if(command==='introduce'||command==='skirt'){
+  if(state==='faceUser'&&present===null)canvas.dataset.welcoming='0'
+  if(command==='welcome'&&(lower||present!==null&&detail!==welcome)){
+   request('wait')
+   if(lower){finish=true;canvas.dataset.welcoming='1';return}
+  }
+  if(finish){finish=false;canvas.dataset.welcoming='0'}
+  if(details.has(command)){
    if(id||present!==null||lower)return
    if(command==='introduce'&&(!requested||bankTime>0||gesture||ack))return
-   detail=command==='skirt'?hem:introduction
+   detail=details.get(command)
    presentation(0)
+   if(detail===welcome&&state==='front')switchTo('faceUser',11)
+   if(detail===lake)for(let i=0;i<4;i++)frame(-lake.first-i)
+   if(detail===lake&&state==='peek')switchTo('return',phase)
    command='check'
   }else if(present!==null){
-   if(command==='lead'&&(detail===introduction||!requested))return
+   if(command==='lead'&&(detail===introduction||detail===lake&&navigating||!requested))return
    lower=present
    presentation(null)
    pending=stalled=unshown=0
    if(state==='peek')switchTo('return',phase)
+   else if(state==='hold')canvas.dataset.expression=''
   }
   // A route heartbeat cannot cancel a wait while the user is stationary.
   if(!requested&&(command==='lead'||command==='brisk'))return
@@ -145,6 +162,7 @@ function journey(id,frame,canvas,mode){
    const pose=detail.first+Math.floor(lower)
    if(lower&&lower<detail.count&&frame(-pose).naturalWidth)return -pose
    lower=0
+   if(finish)request('welcome')
   }
   if(curious&&state!=='stride'&&(clock-=dt)<=0){
    // A lost position heartbeat must not trigger a fresh step on return.
@@ -156,7 +174,20 @@ function journey(id,frame,canvas,mode){
   air+=((active?1:0)-air)*(-Math.expm1(-dt*4.6))
   beat+=dt*pace*(2.8+air*.65)
   let n=13,direction=1
-  if(state==='go'||state==='back'){
+  if(state==='faceUser'){
+   // Interpolate directly between shoulder and front. Reverse the same
+   // transition if another journey starts before the hand has settled.
+   direction=intent==='face'?1:-1
+   phase=Math.max(0,Math.min(11,phase+dt*14*direction))
+   n=231+Math.round(phase)
+   if(phase===11&&direction===1){
+    canvas.dataset.welcoming='0';switchTo('front');return 0
+   }
+   if(phase===0&&direction===-1){
+    switchTo(present!==null&&detail===welcome?'peek':'return',11)
+    waiting=0
+   }
+  }else if(state==='go'||state==='back'){
    direction=state==='go'?1:-1
    phase=Math.max(0,Math.min(12,phase+direction*turn))
    n=1+Math.round(12*smooth(phase/12))
@@ -212,6 +243,14 @@ function journey(id,frame,canvas,mode){
   }else if(state==='hold'){
    if(intent==='face')switchTo('back',12)
    else if(moving()){switchTo(ground===target()?'stride':'altitude');speed=adaptive?Math.min(.62,requested):.79}
+   else if(present!==null&&detail===lake){
+    present+=dt*lake.fps
+    n=lake.first+Math.min(lake.count-1,Math.floor(present))
+    canvas.dataset.expression='lake'
+    if(present>=lake.count){
+     presentation(null);intent='wait';glanceIn=Infinity;switchTo('hold')
+    }
+   }
    else if(intent==='check'||glanceIn<=0){switchTo('peek');waiting=0}
    else{phase=(phase+dt*(6+.7*Math.sin(beat*.44))*pace)%12;glanceIn-=dt;n=42+Math.floor(phase)}
   }else{
@@ -230,7 +269,10 @@ function journey(id,frame,canvas,mode){
      n=detail.first+Math.min(detail.count-1,Math.floor(present))
      canvas.dataset.expression=detail.name
      if(present>=detail.count){
-      presentation(null);intent='wait';switchTo('return',11)
+      presentation(null)
+      if(detail===welcome){
+       intent='face';canvas.dataset.welcoming='1';switchTo('faceUser')
+      }else{intent='wait';switchTo('return',11)}
      }
     }else if(!id&&!curious&&(gesture||ack||intent==='check'||moving())){
      if(!ack&&!moving()&&waiting>.16&&gesture<29)gesture=Math.min(29,gesture+dt*14)
@@ -266,12 +308,14 @@ function journey(id,frame,canvas,mode){
    let preload=n+k*direction
    if(n>=14&&n<=29)preload=14+(n-14+k)%16
    else if(n>=54&&n<=69)preload=54+(n-54+k)%16
-   else if(n>=119){if(preload>=detail.first+detail.count)preload=41}
+   else if(n>=231){if(preload<231)preload=199+k-1;else if(preload>242)preload=1}
+   else if(n>=119&&n<199){if(preload>=detail.first+detail.count)preload=detail===lake?13:41}
+   else if(n>=199){if(preload>242)preload=1}
    else if(n>=79){if(preload>118)preload=41}
    else if(n>=70&&(preload<70||preload>78))preload=(target()?54:14)+k-1
    else if(!id&&state==='peek'&&n>=38&&preload>41&&!curious)preload=(present!==null?detail.first:moving()||gesture>=29?107:79)+k-1
    else if(n<=53&&preload>53)preload=42+preload-54
-   if(preload>0&&preload<=(id?53:174))frame(-preload)
+   if(preload>0&&preload<=(id?53:242))frame(-preload)
   }
   if(!id&&state==='go'&&phase>7)for(let k=0;k<4;k++)frame(target()?-54-k:-78+k)
   return pose
@@ -334,7 +378,7 @@ export function createSpirit(container,index=0){
   if(!resuming)afterGesture=''
   if(dead)return
   if(reduced()){name='idle';travel.clear();afterGesture=afterTurn=''}
-  if(['lead','brisk','wait','check','bankLeft','bankRight','introduce','skirt'].includes(name)){
+  if(details.has(name)||['lead','brisk','wait','check','bankLeft','bankRight'].includes(name)){
    afterTurn=afterGesture='';release=null;next='';hover=mirrored=false
    travel.request(name);wake();return
   }

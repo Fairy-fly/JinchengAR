@@ -254,7 +254,8 @@ function advance(i){
  close()
  if(i<0){plan();return}
  if(i>=route.steps.length){
-  stopCamera();stopLive();mode='arrive';route=null;step=-1;draw();play('arrive');speak('已到达'+place.name);return
+  stopCamera();stopLive();overview=false;mode='arrive';route=null;step=-1;draw()
+  play(cfg.who?'arrive':'welcome');speak('已到达'+place.name);return
  }
  mode='walk';step=i;draw()
  const t=route.steps[i].text
@@ -305,7 +306,7 @@ function more(){
  (place?btn('common','设为常用起点 · '+place.name,'item')+btn('detail','查看目的地','item')+btn('report','纠错或反馈道路封闭','item')+btn('home','结束并回到首页','item'):'')+
  (low?'<p>正在省电，花灵动作已暂停。</p>':'')+'<h3>偏好</h3><p>常用起点　'+P[cfg.origin].name+'</p>'+row(...themes.map((t,i)=>btn('theme',t,cfg.theme===i?'primary':'',i)))+
  [['large','放大路书文字'],['contrast','高对比路书'],['lefty','左手操作'],['still','减少动态效果'],['haptics','路口振动提醒（设备支持时）'],['sound','语音播报（需系统语音支持）']].map(([k,t])=>`<label class="item"><span class="grow">${t}</span><input type="checkbox" data-setting="${k}" ${cfg[k]?'checked':''}></label>`).join('')+
- (location.protocol!=='file:'?btn('field','实地核验与试走记录','item'):'')+btn('install','安装与离线使用','item')+btn('packages','入口与通行资料','item')+btn('survey',record?(locating?'正在记录 · 点击查看':'记录暂停 · 点击继续'):'定位与实走轨迹','item')+btn('reports','本地反馈 · '+cfg.reports.length,'item')+btn('help','使用帮助与权限','item')+'<p>AR 锦城引路　0.17.0 · 非官方校园导览<br>© OpenStreetMap contributors · ODbL<br>https://www.openstreetmap.org/copyright<br>沙盘依据校园资料制作，未完成实地标定。</p>')
+ (location.protocol!=='file:'?btn('field','实地核验与试走记录','item'):'')+btn('install','安装与离线使用','item')+btn('packages','入口与通行资料','item')+btn('survey',record?(locating?'正在记录 · 点击查看':'记录暂停 · 点击继续'):'定位与实走轨迹','item')+btn('reports','本地反馈 · '+cfg.reports.length,'item')+btn('help','使用帮助与权限','item')+'<p>AR 锦城引路　0.18.0 · 非官方校园导览<br>© OpenStreetMap contributors · ODbL<br>https://www.openstreetmap.org/copyright<br>沙盘依据校园资料制作，未完成实地标定。</p>')
 }
 function help(){
  show('使用帮助',`<h3>先选地点，再选起点</h3><p>双指缩放、拖动沙盘，或按课程代码搜索。地点页可收藏或查看建筑说明。在路线页点击起点即可更换。行走时按路口手动翻步，走错时从附近地标重新规划。</p>
@@ -327,16 +328,22 @@ function scenery(lines,shapes){
 function nearbySight(p,bearing,sights){
  const scale=111195*Math.cos(p.lat*Math.PI/180),angle=bearing*Math.PI/180
  let best=32,name=''
- for(const [,label,outline] of sights){
-  let nearest=Infinity,forward=0
+ for(const [kind,label,outline] of sights){
+  let nearest=Infinity,forward=0,right=0
   for(let i=0;i<outline.length;i++){
    const [a,b]=outline[i],[c,d]=outline[(i+1)%outline.length]
    const x=(b-p.lng)*scale,y=(a-p.lat)*111195,u=(d-b)*scale,v=(c-a)*111195
    const t=Math.max(0,Math.min(1,-(x*u+y*v)/(u*u+v*v||1)))
    const dx=x+t*u,dy=y+t*v,dist=Math.hypot(dx,dy)
-   if(dist<nearest){nearest=dist;forward=dx*Math.sin(angle)+dy*Math.cos(angle)}
+   if(dist<nearest){
+    nearest=dist;forward=dx*Math.sin(angle)+dy*Math.cos(angle)
+    right=dx*Math.cos(angle)-dy*Math.sin(angle)
+   }
   }
-  if(nearest<best&&forward>=2){best=nearest;name=label}
+  // The side profile looks right. Suppress it on the opposite bank or
+  // when the position fix cannot distinguish the side of the path.
+  const inView=kind==='water'?right>Math.max(4,p.accuracy||0)&&forward>=-4&&forward<right*1.5:forward>=2
+  if(nearest<best&&inView){best=nearest;name=label}
  }
  return name
 }
@@ -372,7 +379,7 @@ function noticeScenery(clear){
  if(quiet.name!==name){quiet.name=name;quiet.first=pos.time;return}
  if(pos.time-quiet.first<750)return
  greeted.add(name);lastGreeting=pos.time;quiet=null
- play('introduce')
+ play(name.endsWith('湖')?'lake':'introduce')
 }
 const outdoorReady=import('./data/outdoor.js').then(m=>{
  surroundings=scenery(m.lines,m.shapes)
@@ -596,7 +603,9 @@ function ar(){
  if(!native||!live||!reliable()||!guidance||guidance.arriving||guidance.pause||guidance.uncertain||Date.now()-headingTime>2500){note('请停步，确认设备方向和室外定位稳定');return}
  if(guidance.distance<Math.max(10,pos.accuracy*2)){note('距转弯或终点过近，请直接核对地标');return}
  close();stopCamera();native.setTravelMode?.(window.travelMode());native.selectCharacter(cfg.who);native.prepareGuide?.(inspected?.steps?.[step]?.text||'',!!cfg.still,!!cfg.haptics)
- native.prepareFlight?.(JSON.stringify({points:track.map(p=>[p.lat,p.lng]),progress:guidance.progress,end:inspected?length(inspected.points.slice(0,inspected.steps[step].index+1)):length(track)}))
+ native.prepareFlight?.(JSON.stringify({points:track.map(p=>[p.lat,p.lng]),
+  lakes:surroundings?.sights.filter(([kind])=>kind==='water').map(([,name,outline])=>outline),
+  progress:guidance.progress,end:inspected?length(inspected.points.slice(0,inspected.steps[step].index+1)):length(track)}))
  native.openAR(guidance.bearing,guidance.distance,place.name)
 }
 function leave(){

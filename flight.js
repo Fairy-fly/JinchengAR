@@ -41,15 +41,73 @@ function grove(seed){
  }
  return c
 }
+// Paint a separate plate once so the reflected shore costs no readback per frame.
+function shore(lib,trees){
+ const c=document.createElement('canvas');c.width=720;c.height=930
+ const g=c.getContext('2d')
+ let seed=743
+ const rand=()=>((seed=seed*16807%2147483647)/2147483647)
+ const sky=g.createLinearGradient(0,0,0,416)
+ sky.addColorStop(0,'#87c7da');sky.addColorStop(1,'#ffefd1')
+ g.fillStyle=sky;g.fillRect(0,0,720,416)
+ for(let row=0;row<3;row++){
+  g.fillStyle=['#b2d0c9','#94bcad','#659688'][row]
+  g.beginPath();g.moveTo(0,416)
+  for(let x=0;x<=720;x+=6)g.lineTo(x,310+row*34+26*Math.sin(x/91+row)+8*Math.cos(x/52)+rand()*3)
+  g.lineTo(720,416);g.fill()
+ }
+ g.drawImage(lib,382,285,272,122)
+ for(let i=0;i<45;i++){
+  const x=i*17,r=26+rand()*42
+  if(x>437&&x<590&&i%4)continue
+  g.drawImage(trees[i%3],x-r*.5,417-r,r,r*1.2)
+ }
+ g.fillStyle='#ecd8ad';g.fillRect(0,410,720,6)
+ const water=g.createLinearGradient(0,416,0,705)
+ water.addColorStop(0,'#70b8b2');water.addColorStop(.42,'#97d6cd');water.addColorStop(1,'#4d9fa1')
+ g.fillStyle=water;g.fillRect(0,416,720,300)
+ for(let y=0;y<250;y+=2){
+  g.globalAlpha=.58*(1-y/250)
+  g.drawImage(c,0,413-y,720,2,(rand()-.5)*(2+y*.13),416+y,720,2)
+ }
+ g.globalAlpha=1
+ for(let i=0;i<265;i++){
+  const x=rand()*720,y=418+rand()*265
+  g.fillStyle=i%4?'#fffbd541':'#13656625';g.fillRect(x,y,rand()*42+3,rand()*2+.5)
+ }
+ for(let i=0;i<3;i++){
+  const x=448+35*i,y=254-24*i+7*i*i
+  g.strokeStyle='#516e72';g.lineWidth=2;g.beginPath();g.moveTo(x-11,y-5)
+  g.quadraticCurveTo(x-3,y-5,x,y);g.quadraticCurveTo(x+4,y-6,x+11,y-6);g.stroke()
+ }
+ // Curved stone bank, warm paving and a shadow cast from the near tree.
+ g.fillStyle='#c2b49e';g.beginPath();g.moveTo(0,533);g.quadraticCurveTo(252,754,720,672)
+ g.lineTo(720,930);g.lineTo(0,930);g.fill()
+ g.fillStyle='#e4d8bd';g.beginPath();g.moveTo(0,550);g.quadraticCurveTo(252,780,720,693)
+ g.lineTo(720,930);g.lineTo(0,930);g.fill()
+ for(let i=0;i<4;i++){
+  g.fillStyle='#88765d30';g.fillRect(0,734+39*i+5*i*i,720,2)
+ }
+ g.fillStyle='#285f5524';g.beginPath();g.ellipse(17,741,290,27,.17,0,Math.PI*2);g.fill()
+ g.drawImage(trees[2],-382,-343,782,1051)
+ g.drawImage(trees[1],474,-363,600,687)
+ return c
+}
 function scene(canvas){
  const lib=street(),trees=[grove(23),grove(577),grove(9841)],g=canvas.getContext('2d')
- return (sweep,travel)=>{
-  const w=canvas.width,h=canvas.height,x=w*(.5+sweep),y=h*.49,f=h*.89
+ let water,place='',mix=0
+ return (sweep,travel,landmark,dt,t)=>{
+  if(!place&&landmark){place=landmark;mix=0}
+  mix=Math.max(0,Math.min(1,mix+dt*(place===landmark?1.3:-2)))
+  if(!mix)place=landmark
+  const blend=mix*mix*(3-2*mix)
+  const approach=place==='welcome'?blend:0
+  const w=canvas.width,h=canvas.height,x=w*(.5+sweep+.16*approach),y=h*(.49-.055*approach),f=h*.89
   const sky=g.createLinearGradient(0,0,0,y)
   sky.addColorStop(0,'#75afd0');sky.addColorStop(1,'#fff9df')
   g.fillStyle=sky;g.fillRect(0,0,w,y+1)
   g.fillStyle='#91b476';g.fillRect(0,y,w,h)
-  const depth=f/(55-Math.min(travel,38)),base=y+1.6*depth
+  const depth=f/(55-Math.min(travel,38))*(1-approach)+34*approach,base=y+1.6*depth
   g.drawImage(lib,x-14*depth,base-12.6*depth,28*depth,12.6*depth)
   const path=g.createLinearGradient(0,y,0,h)
   path.addColorStop(0,'#ddd7bf');path.addColorStop(1,'#bdb7ac')
@@ -59,6 +117,7 @@ function scene(canvas){
    const k=f/z,b=y+1.6*k
    g.fillStyle='#fff9df75';g.fillRect(x-4*k,b,8*k,.014*k)
   }
+  g.globalAlpha=1-approach
   for(let i=50+4*Math.floor(travel/4);i>travel;i-=4){
    const z=i-travel;if(z<1.5)continue
    const k=f/z,b=y+1.6*k
@@ -70,6 +129,21 @@ function scene(canvas){
     g.fillStyle='#fffbd4';g.beginPath();g.arc(x+side*3.65*k,b-2.15*k,.13*k,0,6.29);g.fill()
    }
   }
+  if(approach){
+   g.globalAlpha=approach
+   g.drawImage(trees[1],-426,-340,633,826)
+   g.drawImage(trees[2],521,-285,583,785)
+  }
+  if(place==='lake'&&blend){
+   water??=shore(lib,trees)
+   g.globalAlpha=blend
+   g.drawImage(water,0,0)
+   for(let i=0;i<36;i++){
+    g.fillStyle='rgba(255,255,233,'+(.39+.36*Math.sin(2*t+i))+')'
+    g.fillRect(430+(i*53)%266+4*Math.sin(t+i),435+(i*37)%207,4+i%11,2)
+   }
+  }
+  g.globalAlpha=1
   const sun=g.createRadialGradient(w*.17,h*.22,0,w*.17,h*.22,h*.42)
   sun.addColorStop(0,'#fff8d591');sun.addColorStop(1,'#ffedbc00');g.fillStyle=sun;g.fillRect(0,0,w,h)
  }
@@ -174,21 +248,26 @@ window.flightStudio=(host,guide)=>{
  skirt.className='fskirt'
  skirt.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.65" aria-hidden="true"><path d="M8 4h8v3l5 12q-9 3-18 0L8 7zM8 7h8m-5 3-2 10m4-10 2 10"/></svg>整理裙摆'
  examples.className='fexamples';examples.hidden=true
- examples.append(skirt,book);stage.append(examples)
- let example=false,taps=0,restTime=0,nextQuiet=0
+ const lake=document.createElement('button'),arrive=document.createElement('button')
+ lake.className='flake';lake.textContent='湖畔侧望'
+ arrive.className='farrive';arrive.textContent='抵达示意'
+ examples.setAttribute('role','group');examples.setAttribute('aria-label','试试春知意的动作')
+ examples.append(lake,arrive,skirt,book);stage.append(examples)
+ let example=false,taps=0,restTime=0,nextQuiet=0,landmark=''
  book.onclick=()=>{
   if(examples.hidden||book.disabled)return
   guide.play('introduce')
   example=canvas.dataset.introducing==='1'
   if(example)nextQuiet=t+90
  }
- skirt.onclick=()=>{
-  if(examples.hidden||skirt.disabled||turn||example||who)return
+ for(const [button,cue] of [[skirt,'skirt'],[lake,'lake'],[arrive,'welcome']])button.onclick=()=>{
+  if(examples.hidden||button.disabled||turn||example||who)return
   paused=true;catchup=0;changeSpeed(0);toggle()
-  guide.setPace(0);guide.play('skirt')
+  guide.setPace(0);guide.play(cue)
+  landmark=cue==='skirt'?'':cue
   nextQuiet=t+90
   // Consume the stop cue here. A second check would interrupt the gesture.
-  clip='check';skirt.disabled=true
+  clip='check';skirt.disabled=lake.disabled=arrive.disabled=true
  }
  // The demo has a synthetic pedestrian. It never reads the device location.
  let level=2,speed=1.12,stopped=false,quiet=0,waitTime=0,spacing=2.59,catchup=0
@@ -281,13 +360,17 @@ window.flightStudio=(host,guide)=>{
   unpin();if(!level)changeSpeed(2);turn=dir;until=t+2.5;paused=false;recall=0;find('.fstop').textContent='停下等我'
  }
  actor.onclick=()=>{
-  if(stage.dataset.surface==='aim'||turn||t<recall||example||canvas.dataset.tidying==='1')return
+  if(stage.dataset.surface==='aim'||turn||t<recall||example||inGesture())return
   recall=t+2.6;clip=''
  }
  actor.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();actor.click()}}
  // Sole row of the lower boot in each Spring walk frame, on a 512px canvas.
  const soles=[477,475,478,478,478,478,479,479,476,474,478,478,478,478,482,482]
  let previous=0,anchorX=.5,anchorY=.81,anchorScale=1,atRest=false
+ function inGesture(){
+  const d=canvas.dataset
+  return d.tidying==='1'||d.lakeside==='1'||d.welcoming==='1'
+ }
  function tick(now){
    if(disposed)return
    raf=requestAnimationFrame(tick)
@@ -319,11 +402,12 @@ window.flightStudio=(host,guide)=>{
     example=false;clip=''
    }
    const glance=(example||canvas.dataset.glancing==='1')&&run&&!turn
-   const tidying=canvas.dataset.tidying==='1'
+   if(run||who||stream||slow||near)landmark=''
    examples.hidden=!!(stream||who||slow||stage.dataset.surface==='aim')
-   skirt.disabled=!!(tidying||near||glance||turn||catchup||t<until+.55)
+   skirt.disabled=lake.disabled=arrive.disabled=!!(inGesture()||near||glance||turn||catchup||t<until+.55)
    book.disabled=!!(glance||!run||turn||!level||catchup||t<until+.55)
-   const title=near?'我在这里':tidying?'整理裙摆':paused?'停下等你':stopped?(waitTime<.7?'收步等你':'我在等你'):
+   const title=near?'我在这里':landmark==='lake'?'湖畔 · 看水光':landmark==='welcome'?'已抵达 · 图书馆':
+     canvas.dataset.tidying==='1'?'整理裙摆':paused?'停下等你':stopped?(waitTime<.7?'收步等你':'我在等你'):
      turn<0?'↰  向左':turn>0?'↱  向右':glance?'回头等你':!level?'慢下来':
      catchup>0?'跟上啦，出发':level===1?'放慢脚步':level===3?'加快步伐':'↑  直行'
    const caption=example?'图书馆后方可以取快递':title+(run&&!glance&&level&&catchup<=0?(walk?' · 步行':' · 飞行'):'')
@@ -353,7 +437,7 @@ window.flightStudio=(host,guide)=>{
     spacing=Math.max(1.98,Math.min(3.36,spacing))
     dist+=Math.max(0,advance+start-spacing)
    }
-   if(!stream)draw(side*.16,dist)
+   if(!stream)draw(side*.16,dist,landmark,dt,t)
    else if(t>sample){sample=t+.25;ambient()}
    const point=stream&&tracker.update(t)
    gap.hidden=!!point||slow||stage.dataset.surface==='aim'
