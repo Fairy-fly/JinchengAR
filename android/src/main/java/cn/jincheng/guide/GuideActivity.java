@@ -311,18 +311,34 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
             finish();
         });
     }
+    private int availabilityChecks;
+    private final Runnable retryAvailability=this::startSession;
     @Override public void onResume(){
         super.onResume();
-        if(failed)return;
         if(entered!=0){fail("已暂停方向核对，请重新确认位置");return;}
+        availabilityChecks=0;
+        startSession();
+    }
+    private void startSession(){
+        if(failed||isFinishing()||isDestroyed()||running)return;
         if(checkSelfPermission(android.Manifest.permission.CAMERA)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
             fail("请先在设置中允许相机权限");return;
         }
         try{
             if(session==null){
-                if(ArCoreApk.getInstance().checkAvailability(this)!=ArCoreApk.Availability.SUPPORTED_INSTALLED){
+                ArCoreApk.Availability availability=ArCoreApk.getInstance().checkAvailability(this);
+                if(availability.isTransient()){
+                    if(availabilityChecks++>=8){
+                        fail("暂时无法确认 AR 服务状态，请按地图行走");return;
+                    }
+                    status.setText("正在检查 AR 服务，请先停稳");
+                    handler.postDelayed(retryAvailability,250);
+                    return;
+                }
+                if(availability!=ArCoreApk.Availability.SUPPORTED_INSTALLED){
                     fail("未检测到兼容的 Google Play AR 服务，请使用普通引导");return;
                 }
+                if(availabilityChecks>0)status.setText("请先停在安全处，切勿边走边看");
                 session=new Session(this);
                 Config config=session.getConfig();
                 config.setPlaneFindingMode(Config.PlaneFindingMode.HORIZONTAL);
@@ -350,7 +366,8 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         }catch(Exception|LinkageError e){fail("无法开启空间跟踪，请使用普通引导");}
     }
     @Override public void onPause(){
-        if(locations!=null)locations.removeUpdates(this);
+        handler.removeCallbacks(retryAvailability);
+        if(locations!=null)try{locations.removeUpdates(this);}catch(SecurityException ignored){}
         if(power==null){super.onPause();return;}
         power.stop();
         handler.removeCallbacks(watchdog);

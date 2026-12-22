@@ -12,6 +12,15 @@ class Handler(SimpleHTTPRequestHandler):
  def log_message(self,*args):pass
  def do_GET(self):
   global attempts
+  if self.path=='/legacy.js':
+   self.send_response(200)
+   self.send_header('Content-Type','application/javascript')
+   self.end_headers()
+   self.wfile.write(b"""self.addEventListener('install',e=>e.waitUntil((async()=>{
+    const c=await caches.open('jcar-650767e69094')
+    await c.addAll(['/characters/rear/0/274.webp','/characters/rear/4/68.webp'])
+   })()))""")
+   return
   if self.path=='/characters/rear/5/69.webp':
    with lock:
     attempts+=1
@@ -36,7 +45,20 @@ with TestServer(('127.0.0.1',0),Handler) as srv,sync_playwright() as pw:
   errors=[]
   p.on('pageerror',lambda e:errors.append(str(e)))
   attempts=0
+  # Preload two previously downloaded poses, one for Spring and one for another guide.
+  p.goto(url+'/manifest.webmanifest')
+  p.evaluate("""async () => {
+    await navigator.serviceWorker.register('/legacy.js')
+    await navigator.serviceWorker.ready
+  }""")
   p.goto(url)
+  p.evaluate("async()=>{await navigator.serviceWorker.ready}")
+  p.wait_for_function("()=>navigator.serviceWorker.controller?.scriptURL.endsWith('/sw.js')",timeout=30000)
+  assert p.evaluate("""async()=>{
+    const keys=await caches.keys()
+    const cache=await caches.open(keys.find(k=>k.startsWith('jcar-')&&k!=='jcar-650767e69094'))
+    return Boolean(await cache.match('/characters/rear/0/274.webp') && await cache.match('/characters/rear/4/68.webp'))
+  }""")
   def tap(k):p.locator(f'[data-go="{k}"]:visible').first.click()
   tap('more');tap('install');tap('download')
   p.wait_for_function("document.querySelector('[data-go=download]').textContent.includes('已就绪')",timeout=120000)

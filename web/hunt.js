@@ -19,12 +19,20 @@ const btn=(a,t,c='hsub')=>'<button class="'+c+'" data-h="'+a+'">'+t+'</button>'
 const native=window.Jincheng
 let demo=false,id=17,epoch=0,guide,frame,media,watch,timeout,proof=0,closing=false,first=0,last=0,seen=false,busy=false,orientation,fixHandler,phase=''
 const target={3:[30.7288706,103.9477192],4:[30.7295996,103.948687],6:[30.7326707,103.9453646],17:[30.730488,103.9450657],18:[30.7293706,103.9453898],27:[30.7291568,103.9501921]}
-let unmount
+let unmount,cameraRequest=0
+function releaseCamera(){
+ cameraRequest++
+ clearTimeout(timeout)
+ if(orientation)removeEventListener('deviceorientation',orientation)
+ orientation=null
+ media?.getTracks().forEach(track=>{track.onended=null;track.stop()})
+ media=null
+ const video=q('.hcam video')
+ if(video)video.srcObject=null
+}
 function stop(){
  unmount?.();unmount=null
- epoch++;cancelAnimationFrame(frame);clearTimeout(timeout);guide?.destroy();guide=null
- media?.getTracks().forEach(t=>t.stop());media=null
- if(orientation)removeEventListener('deviceorientation',orientation)
+ epoch++;cancelAnimationFrame(frame);releaseCamera();guide?.destroy();guide=null
  if(fixHandler)removeEventListener('campusfix',fixHandler)
  if(watch!=null){if(native)native.stopLocation();else navigator.geolocation.clearWatch(watch)}
  watch=null;proof=first=last=0
@@ -138,15 +146,23 @@ function visualControls(){
 }
 async function camera(sim=false){
  if(!valid())return locate()
- const token=epoch
+ // A late permission response must not replace a simulation or a new round.
+ releaseCamera()
+ const token=cameraRequest
  if(!sim){
+   // iOS requires this optional request in the original tap. Denial keeps
+   // the flower at its static screen position and never blocks collection.
+   try{window.DeviceOrientationEvent?.requestPermission?.().catch(()=>{})}catch{}
+   const button=q('[data-h=camera]')
+   if(button)button.disabled=true
    try{
      const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false})
-     if(token!==epoch||!root.open){s.getTracks().forEach(t=>t.stop());return}
+     if(token!==cameraRequest||!root.open){s.getTracks().forEach(t=>t.stop());return}
+     if(!s.getVideoTracks().length){s.getTracks().forEach(t=>t.stop());throw Error('无视频轨道')}
      media=s
    }catch{
-     if(token!==epoch)return
-     if(!demo){q('[role=status]').textContent='相机不可用，请检查权限。可以先完成沙盘解谜。';return}
+     if(token!==cameraRequest)return
+     if(!demo){if(button)button.disabled=!valid();q('[role=status]').textContent='相机不可用，请检查权限。可以先完成沙盘解谜。';return}
      sim=true
    }
  }
@@ -154,7 +170,12 @@ async function camera(sim=false){
  screen('camera','<div class="hcam" style="background-image:url('+art(id)+')">'+(sim?'':'<video muted playsinline autoplay></video>')+'<div class="hguide"></div><div class="htoast">'+(sim?'模拟场景':'相机叠加')+' · '+P[id].name+'</div>'+btn('collect','✿','hgem')+'</div>'+pad('<h2>寻找光里的花瓣</h2><p role="status">停在原地，轻触发光的花瓣。无需靠近建筑。</p>'+(sim||demo||!views[id]?'':'<div class="hvisual">'+visualControls()+'</div>')+btn(demo?'map':'clue','返回线索')),'guide')
  const video=q('video'),gem=q('.hgem'),status=q('[role=status]')
  gem.setAttribute('aria-label','收集花瓣');gem.style.left='63%';gem.style.top='41%'
- if(video){video.srcObject=media;video.play().catch(()=>{});media.getVideoTracks()[0].onended=()=>{if(token===epoch)demo?camera(true):locate()}}
+ if(video){
+   const lost=()=>{if(token===cameraRequest&&!busy)demo?camera(true):locate()}
+   video.srcObject=media
+   media.getVideoTracks()[0].onended=lost
+   video.play().catch(lost)
+ }
  let base=null,hits=0
  const controls=q('.hvisual')
  if(controls)controls.onclick=e=>{
@@ -176,7 +197,7 @@ async function camera(sim=false){
  }
  addEventListener('deviceorientation',orientation)
  function scan(){
-   if(token!==epoch)return
+   if(token!==cameraRequest)return
    if(!valid()){gem.disabled=true;status.textContent='到访定位已失效，请返回线索重新确认位置。'}
    else {if(gem.disabled)status.textContent='已恢复定位，请轻触花瓣。';gem.disabled=false}
    if(views[id]&&!q('.hflash')){
