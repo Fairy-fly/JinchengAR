@@ -18,6 +18,7 @@ function journey(id,frame,canvas,mode){
  // A reversible takeoff connects them to the rear flight cycle.
  let ground=1
  let requested=1,adaptive=false
+ let gesture=0,ack=0
  function setPace(value){
   if(!Number.isFinite(value)||value<0)return
   adaptive=true
@@ -53,7 +54,10 @@ function journey(id,frame,canvas,mode){
   report()
  }
  report()
- function switchTo(next,t=0){state=next;phase=t;canvas.dataset.action=name()}
+ function switchTo(next,t=0){
+  state=next;phase=t;canvas.dataset.action=name()
+  gesture=ack=0;canvas.dataset.expression=''
+ }
  function request(command){
   // A route heartbeat cannot cancel a wait while the user is stationary.
   if(!requested&&(command==='lead'||command==='brisk'))return
@@ -81,7 +85,7 @@ function journey(id,frame,canvas,mode){
   if(state==='back'&&mode!=='face')switchTo('go',phase)
   if(state==='go'&&mode==='face')switchTo('back',phase)
   if(mode==='face'&&state==='peek')switchTo('return',phase)
-  if(!curious&&(mode==='lead'||mode==='brisk')&&state==='peek')switchTo('return',phase)
+  if(!curious&&moving()&&state==='peek'&&(id||phase<11||bank))switchTo('return',phase)
   if(state==='hold'&&mode==='check')glanceIn=0
  }
  // On cold mobile connections keep the current pose until the next frame
@@ -180,7 +184,25 @@ function journey(id,frame,canvas,mode){
    n=30+Math.round(11*smooth(phase/11))
    if(state==='peek'&&phase===11){
     waiting+=dt
-    if(waiting>(curious?.48:.86+.12*Math.sin(beat*.22))||(!curious&&moving())||intent==='face'){
+    // Only a real stop invites a wave. Keep the ordinary route glance brief.
+    if(!id&&!curious&&(gesture||ack||intent==='check'||moving())){
+     if(!ack&&!moving()&&waiting>.16&&gesture<29)gesture=Math.min(29,gesture+dt*14)
+     if(moving()&&gesture>0&&gesture<29){
+      // Lower a half-raised hand via the nearest relaxed pose.
+      gesture=gesture<10?Math.max(0,gesture-dt*35):Math.min(29,gesture+dt*42)
+     }
+     if(gesture>0&&gesture<29){
+      n=78+Math.max(1,Math.min(28,Math.round(gesture)))
+      canvas.dataset.expression='wave'
+     }else if(moving()||ack){
+      ack=Math.min(13,ack+dt*23)
+      n=106+Math.max(1,Math.min(12,Math.round(ack)))
+      canvas.dataset.expression='nod'
+      if(ack===13)switchTo('return',11)
+     }else if(waiting>3.3){
+      intent='wait';switchTo('return',11)
+     }else canvas.dataset.expression=''
+    }else if(waiting>(curious?.48:.86+.12*Math.sin(beat*.22))||(!curious&&moving())||intent==='face'){
      if(intent==='check')intent='wait'
      switchTo('return',11)
     }
@@ -192,9 +214,11 @@ function journey(id,frame,canvas,mode){
    let preload=n+k*direction
    if(n>=14&&n<=29)preload=14+(n-14+k)%16
    else if(n>=54&&n<=69)preload=54+(n-54+k)%16
+   else if(n>=79){if(preload>118)preload=41}
    else if(n>=70&&(preload<70||preload>78))preload=(target()?54:14)+k-1
+   else if(!id&&state==='peek'&&n>=38&&preload>41&&!curious)preload=(moving()||gesture>=29?107:79)+k-1
    else if(n<=53&&preload>53)preload=42+preload-54
-   if(preload>0&&preload<=(id?53:78))frame(-preload)
+   if(preload>0&&preload<=(id?53:118))frame(-preload)
   }
   if(!id&&state==='go'&&phase>7)for(let k=0;k<4;k++)frame(target()?-54-k:-78+k)
   return pose
