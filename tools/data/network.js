@@ -99,8 +99,8 @@ const dormNumbers=new Map(Array.from({length:22},(_,i)=>{
  const name=n<10?numerals[n]:(n>=20?'二':'')+'十'+(n%10?numerals[n%10]:'')
  return [name,String(n)]
 }))
-// Preserve room numbers without changing legacy numeric IDs in saved lists.
-const placeKey=p=>p.room||p.id
+// Legacy classroom keys resolve to buildings only.
+const placeKey=p=>p.id
 function savedPlace(key){
  if(Number.isInteger(key))return places[key]
  if(typeof key==='string'&&/^[ABCXZD]\d{3,4}$/.test(key))return search(key)[0]
@@ -128,10 +128,7 @@ function search(q){
   return [places[33+n]]
  }
  const room=s.match(/^([ABCXZD])(?:教)?(\d{3,4})(?:室|教室)?$/)
- if(room){
-  const p=places[{A:3,B:4,C:5,X:7,Z:8,D:9}[room[1]]],num=room[2]
-  return [{...p,room:room[1]+num,location:room[1]+num+' · '+(+num%2?'单号':'双号')+'，请按楼内导视核对教室。'+p.location}]
- }
+ if(room)return [places[{A:3,B:4,C:5,X:6,Z:6,D:6}[room[1]]]]
  const dorm=s.match(/^([东西])?[园区]?(?:宿舍)?(\d+)(?:号楼|栋|号宿舍|号公寓)$/)
  if(dorm)return places.filter(p=>p.category==='宿舍'&&p.name.slice(2)===dorm[2]+'栋'&&(!dorm[1]||p.name[0]===dorm[1]))
  if(s==='南门')return [places[1]]

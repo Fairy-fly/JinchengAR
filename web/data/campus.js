@@ -5,18 +5,18 @@ const places=[
 {"name": "东门", "aliases": ["校东门"], "location": "东区学生公寓附近，与严出门分开。", "source": "上批图 11", "id": 2, "x": 0.06, "y": 0.708333, "category": "校门", "parentId": null, "lat": null, "lng": null, "verified": false},
 {"name": "忠孝大楼", "aliases": ["A教", "忠孝楼"], "location": "认圆顶塔楼和中央圆形连廊。朝广严大道的一侧有库迪咖啡自习室。", "source": "图 2、上轮攻略", "code": "A", "id": 3, "x": 0.498, "y": 0.57333, "category": "教学", "parentId": null, "lat": null, "lng": null, "verified": false},
 {"name": "仁爱大楼", "aliases": ["B教", "仁爱楼", "仁爱大楼南门", "仁爱楼南门", "B教南门"], "location": "中央三角门楣，两旁有尖顶塔楼。信义路和仁爱路之间。 南门入口位置待核对。", "source": "图 3、上批图 6", "code": "B", "id": 4, "x": 0.53533, "y": 0.65509, "category": "教学", "parentId": null, "lat": null, "lng": null, "verified": false},
-{"name": "信义大楼", "aliases": ["C教", "信义楼"], "location": "靠苹果湖，外墙有蓝色玻璃。五楼有自习室。", "source": "图 3–4、27", "code": "C", "id": 5, "x": 0.60467, "y": 0.6658, "category": "教学", "parentId": null, "lat": null, "lng": null, "verified": false},
+{"name": "信义大楼", "aliases": ["C教", "信义楼"], "location": "靠苹果湖，外墙有蓝色玻璃。", "source": "图 3–4、27", "code": "C", "id": 5, "x": 0.60467, "y": 0.6658, "category": "教学", "parentId": null, "lat": null, "lng": null, "verified": false},
 {"name": "四维大楼", "aliases": ["锦城卢浮宫", "四维楼"], "location": "红色楼身、深色屋顶，楼前有玻璃金字塔。西区 X 教，中区 Z 教，东区 D 教。", "source": "图 4、口述、上轮攻略", "id": 6, "x": 0.81867, "y": 0.80689, "category": "教学", "parentId": null, "lat": null, "lng": null, "verified": false},
-{"name": "四维大楼 · 西区", "aliases": ["X教", "四维西楼", "四维大楼西楼", "四维西区", "四维西", "四维西教"], "location": "请核对西区的分区标志，具体进楼口待确认。", "source": "口述、图 4", "code": "X", "id": 7, "x": 0.81867, "y": 0.80689, "category": "教学", "parentId": 6, "lat": null, "lng": null, "verified": false},
-{"name": "四维大楼 · 中区", "aliases": ["Z教", "四维中楼", "四维大楼中楼", "四维中区", "四维中", "四维中教"], "location": "请核对中区的分区标志，具体进楼口待确认。", "source": "口述、图 4", "code": "Z", "id": 8, "x": 0.81867, "y": 0.80689, "category": "教学", "parentId": 6, "lat": null, "lng": null, "verified": false},
-{"name": "四维大楼 · 东区", "aliases": ["D教", "四维东楼", "四维大楼东楼", "四维东区", "四维东", "四维东教"], "location": "请核对东区的分区标志，具体进楼口待确认。", "source": "口述、图 4", "code": "D", "id": 9, "x": 0.81867, "y": 0.80689, "category": "教学", "parentId": 6, "lat": null, "lng": null, "verified": false},
-{"name": "和平大楼", "aliases": ["和平楼", "行政楼"], "location": "面对钟表，左边是西楼，中间是主楼，右边是东楼。一楼不互通，楼上有连廊。", "source": "图 1", "id": 10, "x": 0.628, "y": 0.81557, "category": "教学", "parentId": null, "lat": null, "lng": null, "verified": false},
-{"name": "至善大楼", "aliases": ["至善楼", "小剧场", "艺术展厅", "美术艺术展厅", "校企合作研讨室"], "location": "红色楼体中央有大型通廊。东楼有 500 报告厅，北楼有 101 会议室。", "source": "图 5、上轮报道", "id": 11, "x": 0.48133, "y": 0.76544, "category": "教学", "parentId": null, "lat": null, "lng": null, "verified": false},
-{"name": "财务处", "aliases": ["校园卡", "校园卡补办", "补办校园卡", "补卡", "缴费", "报账", "饭卡丢了", "饭卡", "校园卡丢了", "补办饭卡", "一卡通", "学费", "住宿费", "费用", "校园卡挂失", "校园卡遗失", "校园卡补卡", "补校园卡", "饭卡补办", "补饭卡", "学生卡补办", "一卡通补办", "交学费"], "location": "和平大楼主楼二楼大厅。面对钟表找中间的主楼。", "source": "图 1", "id": 12, "x": 0.628, "y": 0.81557, "category": "办事", "parentId": 91, "lat": null, "lng": null, "verified": false},
-{"name": "招生就业服务大厅", "aliases": ["招就大厅", "就业大厅", "双选会"], "location": "至善大楼一楼。参加活动请再核对通知上的具体场地。", "source": "图 5、上轮报道", "id": 13, "x": 0.48133, "y": 0.76544, "category": "办事", "parentId": 11, "lat": null, "lng": null, "verified": false},
-{"name": "库迪咖啡自习室", "aliases": ["库迪自习室", "A教自习室", "忠孝自习室", "库迪咖啡自习", "A教库迪", "库迪学习室"], "location": "忠孝大楼（A 教）一楼，朝广严大道一侧。", "source": "图 2", "id": 14, "x": 0.498, "y": 0.57333, "category": "教学", "parentId": 3, "lat": null, "lng": null, "verified": false},
-{"name": "创新创业实验室", "aliases": ["双创实验室"], "location": "忠孝大楼（A 教）二楼，朝广严大道一侧。", "source": "图 2", "id": 15, "x": 0.498, "y": 0.57333, "category": "教学", "parentId": 3, "lat": null, "lng": null, "verified": false},
-{"name": "信义大楼自习室", "aliases": ["C教自习室", "公共自习室", "固定自习室", "单间自习室", "固定座位", "单间自习", "固定自习"], "location": "信义大楼（C 教）五楼。设有公共区和需申请的固定单间。", "source": "图 3–4", "id": 16, "x": 0.60467, "y": 0.6658, "category": "教学", "parentId": 5, "lat": null, "lng": null, "verified": false},
+{"name": "四维大楼 · 西区", "aliases": ["X教", "四维西楼", "四维大楼西楼", "四维西区", "四维西", "四维西教"], "location": "导航至四维大楼。", "source": "口述、图 4", "code": "X", "id": 7, "x": 0.81867, "y": 0.80689, "category": "教学", "parentId": 6, "lat": null, "lng": null, "verified": false},
+{"name": "四维大楼 · 中区", "aliases": ["Z教", "四维中楼", "四维大楼中楼", "四维中区", "四维中", "四维中教"], "location": "导航至四维大楼。", "source": "口述、图 4", "code": "Z", "id": 8, "x": 0.81867, "y": 0.80689, "category": "教学", "parentId": 6, "lat": null, "lng": null, "verified": false},
+{"name": "四维大楼 · 东区", "aliases": ["D教", "四维东楼", "四维大楼东楼", "四维东区", "四维东", "四维东教"], "location": "导航至四维大楼。", "source": "口述、图 4", "code": "D", "id": 9, "x": 0.81867, "y": 0.80689, "category": "教学", "parentId": 6, "lat": null, "lng": null, "verified": false},
+{"name": "和平大楼", "aliases": ["和平楼", "行政楼"], "location": "和平大楼钟楼建筑群，按楼名确认入口。", "source": "图 1", "id": 10, "x": 0.628, "y": 0.81557, "category": "教学", "parentId": null, "lat": null, "lng": null, "verified": false},
+{"name": "至善大楼", "aliases": ["至善楼", "小剧场", "艺术展厅", "美术艺术展厅", "校企合作研讨室"], "location": "至善大楼建筑群，红色楼体中央有大型通廊。", "source": "图 5、上轮报道", "id": 11, "x": 0.48133, "y": 0.76544, "category": "教学", "parentId": null, "lat": null, "lng": null, "verified": false},
+{"name": "财务处", "aliases": ["校园卡", "校园卡补办", "补办校园卡", "补卡", "缴费", "报账", "饭卡丢了", "饭卡", "校园卡丢了", "补办饭卡", "一卡通", "学费", "住宿费", "费用", "校园卡挂失", "校园卡遗失", "校园卡补卡", "补校园卡", "饭卡补办", "补饭卡", "学生卡补办", "一卡通补办", "交学费"], "location": "导航至和平主楼。", "source": "图 1", "id": 12, "x": 0.628, "y": 0.81557, "category": "办事", "parentId": 91, "lat": null, "lng": null, "verified": false},
+{"name": "招生就业服务大厅", "aliases": ["招就大厅", "就业大厅", "双选会"], "location": "导航至至善大楼。", "source": "图 5、上轮报道", "id": 13, "x": 0.48133, "y": 0.76544, "category": "办事", "parentId": 11, "lat": null, "lng": null, "verified": false},
+{"name": "库迪咖啡自习室", "aliases": ["库迪自习室", "A教自习室", "忠孝自习室", "库迪咖啡自习", "A教库迪", "库迪学习室"], "location": "导航至忠孝大楼。", "source": "图 2", "id": 14, "x": 0.498, "y": 0.57333, "category": "教学", "parentId": 3, "lat": null, "lng": null, "verified": false},
+{"name": "创新创业实验室", "aliases": ["双创实验室"], "location": "导航至忠孝大楼。", "source": "图 2", "id": 15, "x": 0.498, "y": 0.57333, "category": "教学", "parentId": 3, "lat": null, "lng": null, "verified": false},
+{"name": "信义大楼自习室", "aliases": ["C教自习室", "公共自习室", "固定自习室", "单间自习室", "固定座位", "单间自习", "固定自习"], "location": "导航至信义大楼。", "source": "图 3–4", "id": 16, "x": 0.60467, "y": 0.6658, "category": "教学", "parentId": 5, "lat": null, "lng": null, "verified": false},
 {"name": "图书馆", "aliases": ["借书", "还书", "自习", "电子阅览室", "图馆", "书馆", "借阅"], "location": "博雅广场旁，认蓝色穹顶和白色门廊。", "source": "图 6、上批图 15", "id": 17, "x": 0.72133, "y": 0.59522, "category": "教学", "parentId": null, "lat": null, "lng": null, "verified": false},
 {"name": "劳动教育实践基地", "aliases": ["锦城农场", "农场", "劳动课"], "location": "隔广严大道与忠孝大楼、仁爱大楼相对。", "source": "图 7、27", "id": 18, "x": 0.632, "y": 0.50769, "category": "教学", "parentId": null, "lat": null, "lng": null, "verified": false},
 {"name": "五九广场", "aliases": ["59广场", "59"], "location": "西区四五食堂旁。", "source": "图 21–22、27", "id": 19, "x": 0.52533, "y": 0.43087, "category": "景观", "parentId": null, "lat": null, "lng": null, "verified": false},
@@ -24,8 +24,8 @@ const places=[
 {"name": "锦城物流服务中心", "aliases": ["快递", "物流中心", "取快递", "快递站", "拿快递", "快递中心", "快递A区", "物流A区", "取件", "取包裹", "拿包裹", "快递驿站"], "location": "图书馆与千人大礼堂后方。按取件通知区分 A 区与 B 区。", "source": "图 14、27", "id": 21, "x": 0.84733, "y": 0.59519, "category": "生活", "parentId": null, "lat": null, "lng": null, "verified": false},
 {"name": "物流中心 B 区", "aliases": ["顺丰", "京东", "邮政", "快递B区", "物流B区", "顺丰快递", "京东快递", "邮政快递", "顺丰取件", "京东物流", "邮政包裹"], "location": "图书馆与千人大礼堂后方。校图将京东、邮政、顺丰标在 B 区，以取件通知为准。", "source": "图 14、27", "id": 22, "x": 0.84733, "y": 0.59519, "category": "生活", "parentId": 21, "lat": null, "lng": null, "verified": false},
 {"name": "校医院", "aliases": ["医务室", "校医", "看病", "学校医院"], "location": "忠孝大楼（A 教）对面，孔子像和保卫处附近。", "source": "图 15", "id": 23, "x": 0.43933, "y": 0.54943, "category": "生活", "parentId": null, "lat": null, "lng": null, "verified": false},
-{"name": "西区干洗总店", "aliases": ["干洗", "洗衣", "洗衣卡", "西区洗衣房", "洗衣办卡", "西区洗衣"], "location": "西区 2 栋架空层东侧，靠近 3、4 栋的小房间。", "source": "图 16", "id": 24, "x": 0.608, "y": 0.40987, "category": "生活", "parentId": 74, "lat": null, "lng": null, "verified": false},
-{"name": "东区集中洗衣点", "aliases": ["22栋洗衣房", "东区洗衣房", "东区集中洗衣", "集中洗衣房"], "location": "东区 22 栋一楼架空层中部。", "source": "图 16", "id": 25, "x": 0.148, "y": 0.76702, "category": "生活", "parentId": 72, "lat": null, "lng": null, "verified": false},
+{"name": "西区干洗总店", "aliases": ["干洗", "洗衣", "洗衣卡", "西区洗衣房", "洗衣办卡", "西区洗衣"], "location": "导航至西园2栋。", "source": "图 16", "id": 24, "x": 0.608, "y": 0.40987, "category": "生活", "parentId": 74, "lat": null, "lng": null, "verified": false},
+{"name": "东区集中洗衣点", "aliases": ["22栋洗衣房", "东区洗衣房", "东区集中洗衣", "集中洗衣房"], "location": "导航至东园22栋。", "source": "图 16", "id": 25, "x": 0.148, "y": 0.76702, "category": "生活", "parentId": 72, "lat": null, "lng": null, "verified": false},
 {"name": "东区独栋洗衣房", "aliases": ["洗被子", "洗窗帘", "大件洗护", "东区洗衣房", "洗大件", "洗被套", "大件洗衣", "东区大件洗衣"], "location": "东区第五超市旁，七食堂侧边、篮球场后方。", "source": "图 16–17", "id": 26, "x": 0.101, "y": 0.775, "category": "生活", "parentId": null, "lat": null, "lng": null, "verified": false},
 {"name": "锦城体育馆", "aliases": ["体育馆", "健身房"], "location": "严出门附近，认银灰色拱顶。健身房在馆内。", "source": "图 7–8、27", "id": 27, "x": 0.34267, "y": 0.81519, "category": "运动", "parentId": null, "lat": null, "lng": null, "verified": false},
 {"name": "室内台球厅", "aliases": ["台球", "桌球"], "location": "东区体育场主席台侧。资料写作主席台左侧，观察方向待确认。", "source": "图 9", "id": 28, "x": 0.25133, "y": 0.76056, "category": "运动", "parentId": 29, "lat": null, "lng": null, "verified": false},
@@ -34,13 +34,13 @@ const places=[
 {"name": "东区篮球场", "aliases": ["学生篮球场"], "location": "东区田径场与一二三食堂之间。", "source": "图 9、上批图 8", "id": 31, "x": 0.32467, "y": 0.72654, "category": "运动", "parentId": null, "lat": null, "lng": null, "verified": false},
 {"name": "东区羽毛球场", "aliases": ["羽毛球场"], "location": "近实践东路，认红色钢架和遮雨顶。", "source": "图 10、上批图 8", "id": 32, "x": 0.22333, "y": 0.63937, "category": "运动", "parentId": null, "lat": null, "lng": null, "verified": false},
 {"name": "高尔夫练习场", "aliases": ["高尔夫球场"], "location": "地图标在东区宿舍一带，入口尚待核实。", "source": "图 13、27", "id": 33, "x": 0.173, "y": 0.547222, "category": "运动", "parentId": null, "lat": null, "lng": null, "verified": false},
-{"name": "第一食堂", "aliases": ["一食堂", "1食堂", "第1食堂", "学生一食堂", "学生1食堂", "一二三食堂", "123食堂", "东区一食堂", "一二三食堂一楼", "一二三食堂1楼"], "location": "东区田径场旁，一二三食堂一楼。", "source": "图 17–18", "id": 34, "x": 0.37733, "y": 0.68841, "category": "食堂", "parentId": 96, "lat": null, "lng": null, "verified": false},
-{"name": "第二食堂", "aliases": ["二食堂", "2食堂", "第2食堂", "学生二食堂", "学生2食堂", "一二三食堂", "123食堂", "东区二食堂", "一二三食堂二楼", "一二三食堂2楼"], "location": "东区田径场旁，一食堂楼上二楼。可找“锦城二食堂”扶梯标志。", "source": "图 19", "id": 35, "x": 0.37733, "y": 0.68841, "category": "食堂", "parentId": 96, "lat": null, "lng": null, "verified": false},
-{"name": "第三食堂", "aliases": ["三食堂", "3食堂", "第3食堂", "学生三食堂", "学生3食堂", "一二三食堂", "123食堂", "花园食堂", "东区三食堂", "一二三食堂三楼", "一二三食堂3楼"], "location": "东区田径场旁，一二三食堂三楼。找“三食堂”扶梯标志。", "source": "图 20–21", "id": 36, "x": 0.37733, "y": 0.68841, "category": "食堂", "parentId": 96, "lat": null, "lng": null, "verified": false},
-{"name": "第四食堂", "aliases": ["四食堂", "4食堂", "第4食堂", "学生四食堂", "学生4食堂", "四五食堂", "45食堂", "西区四食堂", "四五食堂一楼", "四五食堂1楼"], "location": "西区五九广场，四五食堂一楼。", "source": "图 21", "id": 37, "x": 0.52533, "y": 0.43087, "category": "食堂", "parentId": 97, "lat": null, "lng": null, "verified": false},
-{"name": "第五食堂", "aliases": ["五食堂", "5食堂", "第5食堂", "学生五食堂", "学生5食堂", "四五食堂", "45食堂", "西区五食堂", "四五食堂二楼", "四五食堂2楼"], "location": "西区五九广场，四五食堂二楼。", "source": "图 22", "id": 38, "x": 0.52533, "y": 0.43087, "category": "食堂", "parentId": 97, "lat": null, "lng": null, "verified": false},
-{"name": "第六食堂", "aliases": ["六食堂", "6食堂", "第6食堂", "学生六食堂", "学生6食堂"], "location": "和平大楼和至善大楼之间，靠近信义大楼。共两层就餐区。", "source": "图 23", "id": 39, "x": 0.54667, "y": 0.86907, "category": "食堂", "parentId": null, "lat": null, "lng": null, "verified": false},
-{"name": "第七食堂", "aliases": ["七食堂", "7食堂", "第7食堂", "学生七食堂", "学生7食堂", "东区七食堂"], "location": "东区体育场主席台后方，靠近东区宿舍 16–21 栋。共两层就餐区。", "source": "图 24–25", "id": 40, "x": 0.088, "y": 0.85844, "category": "食堂", "parentId": null, "lat": null, "lng": null, "verified": false},
+{"name": "第一食堂", "aliases": ["一食堂", "1食堂", "第1食堂", "学生一食堂", "学生1食堂", "一二三食堂", "123食堂", "东区一食堂", "一二三食堂一楼", "一二三食堂1楼"], "location": "导航至一二三食堂。", "source": "图 17–18", "id": 34, "x": 0.37733, "y": 0.68841, "category": "食堂", "parentId": 96, "lat": null, "lng": null, "verified": false},
+{"name": "第二食堂", "aliases": ["二食堂", "2食堂", "第2食堂", "学生二食堂", "学生2食堂", "一二三食堂", "123食堂", "东区二食堂", "一二三食堂二楼", "一二三食堂2楼"], "location": "导航至一二三食堂。", "source": "图 19", "id": 35, "x": 0.37733, "y": 0.68841, "category": "食堂", "parentId": 96, "lat": null, "lng": null, "verified": false},
+{"name": "第三食堂", "aliases": ["三食堂", "3食堂", "第3食堂", "学生三食堂", "学生3食堂", "一二三食堂", "123食堂", "花园食堂", "东区三食堂", "一二三食堂三楼", "一二三食堂3楼"], "location": "导航至一二三食堂。", "source": "图 20–21", "id": 36, "x": 0.37733, "y": 0.68841, "category": "食堂", "parentId": 96, "lat": null, "lng": null, "verified": false},
+{"name": "第四食堂", "aliases": ["四食堂", "4食堂", "第4食堂", "学生四食堂", "学生4食堂", "四五食堂", "45食堂", "西区四食堂", "四五食堂一楼", "四五食堂1楼"], "location": "导航至四五食堂。", "source": "图 21", "id": 37, "x": 0.52533, "y": 0.43087, "category": "食堂", "parentId": 97, "lat": null, "lng": null, "verified": false},
+{"name": "第五食堂", "aliases": ["五食堂", "5食堂", "第5食堂", "学生五食堂", "学生5食堂", "四五食堂", "45食堂", "西区五食堂", "四五食堂二楼", "四五食堂2楼"], "location": "导航至四五食堂。", "source": "图 22", "id": 38, "x": 0.52533, "y": 0.43087, "category": "食堂", "parentId": 97, "lat": null, "lng": null, "verified": false},
+{"name": "第六食堂", "aliases": ["六食堂", "6食堂", "第6食堂", "学生六食堂", "学生6食堂"], "location": "和平大楼和至善大楼之间，靠近信义大楼。", "source": "图 23", "id": 39, "x": 0.54667, "y": 0.86907, "category": "食堂", "parentId": null, "lat": null, "lng": null, "verified": false},
+{"name": "第七食堂", "aliases": ["七食堂", "7食堂", "第7食堂", "学生七食堂", "学生7食堂", "东区七食堂"], "location": "东区体育场主席台后方，靠近东区宿舍 16–21 栋。", "source": "图 24–25", "id": 40, "x": 0.088, "y": 0.85844, "category": "食堂", "parentId": null, "lat": null, "lng": null, "verified": false},
 {"name": "杏岛餐厅", "aliases": ["杏岛"], "location": "杏岛上，靠近网球场。", "source": "图 26–27", "id": 41, "x": 0.336, "y": 0.17269, "category": "食堂", "parentId": null, "lat": null, "lng": null, "verified": false},
 {"name": "瑞幸咖啡", "aliases": ["瑞幸", "luckin", "luckincoffee"], "location": "学生篮球场西南，霸王茶姬与校园第一超市之间。", "source": "上批图 8", "id": 42, "x": 0.337, "y": 0.661111, "category": "商店", "parentId": null, "lat": null, "lng": null, "verified": false},
 {"name": "霸王茶姬", "aliases": ["霸王", "奶茶", "茶姬"], "location": "创业路附近，第一食堂以南。", "source": "上批图 8–9", "id": 43, "x": 0.353, "y": 0.647222, "category": "商店", "parentId": null, "lat": null, "lng": null, "verified": false},
@@ -91,13 +91,13 @@ const places=[
 {"name": "西园16栋", "aliases": ["西区16栋", "西16栋", "西园16号楼", "西区16号楼", "西区宿舍16栋", "西区16号宿舍"], "location": "西园宿舍区 · 16 栋。按参考图标注，请核对现场楼号。", "id": 88, "x": 0.43867, "y": 0.2158, "category": "宿舍", "parentId": null, "source": "校园示意图，待现场核对", "lat": null, "lng": null, "verified": false},
 {"name": "西园17栋", "aliases": ["西区17栋", "西17栋", "西园17号楼", "西区17号楼", "西区宿舍17栋", "西区17号宿舍"], "location": "西园宿舍区 · 17 栋。按参考图标注，请核对现场楼号。", "id": 89, "x": 0.652, "y": 0.28543, "category": "宿舍", "parentId": null, "source": "校园示意图，待现场核对", "lat": null, "lng": null, "verified": false},
 {"name": "西园18栋", "aliases": ["西区18栋", "西18栋", "西园18号楼", "西区18号楼", "西区宿舍18栋", "西区18号宿舍"], "location": "西园宿舍区 · 18 栋。按参考图标注，请核对现场楼号。", "id": 90, "x": 0.592, "y": 0.24543, "category": "宿舍", "parentId": null, "source": "校园示意图，待现场核对", "lat": null, "lng": null, "verified": false},
-{"name": "和平主楼", "aliases": ["和平大楼主楼"], "location": "面对钟表，左边是西楼，中间是主楼，右边是东楼。一楼不互通，楼上有连廊。", "source": "图 1", "id": 91, "x": 0.628, "y": 0.81557, "category": "教学", "parentId": 10, "lat": null, "lng": null, "verified": false},
-{"name": "和平西楼", "aliases": ["和平大楼西楼"], "location": "面对钟表，左边是西楼，中间是主楼，右边是东楼。一楼不互通，楼上有连廊。", "source": "图 1", "id": 92, "x": 0.628, "y": 0.81557, "category": "教学", "parentId": 10, "lat": null, "lng": null, "verified": false},
-{"name": "和平东楼", "aliases": ["和平大楼东楼"], "location": "面对钟表，左边是西楼，中间是主楼，右边是东楼。一楼不互通，楼上有连廊。", "source": "图 1", "id": 93, "x": 0.628, "y": 0.81557, "category": "教学", "parentId": 10, "lat": null, "lng": null, "verified": false},
-{"name": "至善北楼", "aliases": ["至善大楼北楼", "101会议室"], "location": "红色楼体中央有大型通廊。东楼有 500 报告厅，北楼有 101 会议室。", "source": "图 5、上轮报道", "id": 94, "x": 0.48133, "y": 0.76544, "category": "教学", "parentId": 11, "lat": null, "lng": null, "verified": false},
-{"name": "至善东楼", "aliases": ["至善大楼东楼", "500报告厅"], "location": "红色楼体中央有大型通廊。东楼有 500 报告厅，北楼有 101 会议室。", "source": "图 5、上轮报道", "id": 95, "x": 0.48133, "y": 0.76544, "category": "教学", "parentId": 11, "lat": null, "lng": null, "verified": false},
-{"name": "一二三食堂", "aliases": ["123食堂", "东区一二三食堂"], "location": "东区田径场旁，一至三楼分别是一、二、三食堂。", "source": "图 17–18", "id": 96, "x": 0.37733, "y": 0.68841, "category": "食堂", "parentId": null, "lat": null, "lng": null, "verified": false},
-{"name": "四五食堂", "aliases": ["45食堂", "西区四五食堂"], "location": "西区五九广场，一楼为四食堂，二楼为五食堂。", "source": "图 21–22、27", "id": 97, "x": 0.52533, "y": 0.43087, "category": "食堂", "parentId": null, "lat": null, "lng": null, "verified": false}
+{"name": "和平主楼", "aliases": ["和平大楼主楼"], "location": "和平大楼钟楼建筑群，按楼名确认入口。", "source": "图 1", "id": 91, "x": 0.628, "y": 0.81557, "category": "教学", "parentId": 10, "lat": null, "lng": null, "verified": false},
+{"name": "和平西楼", "aliases": ["和平大楼西楼"], "location": "和平大楼钟楼建筑群，按楼名确认入口。", "source": "图 1", "id": 92, "x": 0.628, "y": 0.81557, "category": "教学", "parentId": 10, "lat": null, "lng": null, "verified": false},
+{"name": "和平东楼", "aliases": ["和平大楼东楼"], "location": "和平大楼钟楼建筑群，按楼名确认入口。", "source": "图 1", "id": 93, "x": 0.628, "y": 0.81557, "category": "教学", "parentId": 10, "lat": null, "lng": null, "verified": false},
+{"name": "至善北楼", "aliases": ["至善大楼北楼", "101会议室"], "location": "至善大楼建筑群，红色楼体中央有大型通廊。", "source": "图 5、上轮报道", "id": 94, "x": 0.48133, "y": 0.76544, "category": "教学", "parentId": 11, "lat": null, "lng": null, "verified": false},
+{"name": "至善东楼", "aliases": ["至善大楼东楼", "500报告厅"], "location": "至善大楼建筑群，红色楼体中央有大型通廊。", "source": "图 5、上轮报道", "id": 95, "x": 0.48133, "y": 0.76544, "category": "教学", "parentId": 11, "lat": null, "lng": null, "verified": false},
+{"name": "一二三食堂", "aliases": ["123食堂", "东区一二三食堂"], "location": "东区田径场旁，一、二、三食堂共用此楼。", "source": "图 17–18", "id": 96, "x": 0.37733, "y": 0.68841, "category": "食堂", "parentId": null, "lat": null, "lng": null, "verified": false},
+{"name": "四五食堂", "aliases": ["45食堂", "西区四五食堂"], "location": "西区五九广场，四、五食堂共用此楼。", "source": "图 21–22、27", "id": 97, "x": 0.52533, "y": 0.43087, "category": "食堂", "parentId": null, "lat": null, "lng": null, "verified": false}
 ];
 // Coordinates traced on the 1000 x 720 illustration. Each row is a path.
 // A shared vertex is a junction. No edges have been surveyed.
@@ -200,8 +200,8 @@ const dormNumbers=new Map(Array.from({length:22},(_,i)=>{
  const name=n<10?numerals[n]:(n>=20?'二':'')+'十'+(n%10?numerals[n%10]:'')
  return [name,String(n)]
 }))
-// Preserve room numbers without changing legacy numeric IDs in saved lists.
-const placeKey=p=>p.room||p.id
+// Legacy classroom keys resolve to buildings only.
+const placeKey=p=>p.id
 function savedPlace(key){
  if(Number.isInteger(key))return places[key]
  if(typeof key==='string'&&/^[ABCXZD]\d{3,4}$/.test(key))return search(key)[0]
@@ -229,10 +229,7 @@ function search(q){
   return [places[33+n]]
  }
  const room=s.match(/^([ABCXZD])(?:教)?(\d{3,4})(?:室|教室)?$/)
- if(room){
-  const p=places[{A:3,B:4,C:5,X:7,Z:8,D:9}[room[1]]],num=room[2]
-  return [{...p,room:room[1]+num,location:room[1]+num+' · '+(+num%2?'单号':'双号')+'，请按楼内导视核对教室。'+p.location}]
- }
+ if(room)return [places[{A:3,B:4,C:5,X:6,Z:6,D:6}[room[1]]]]
  const dorm=s.match(/^([东西])?[园区]?(?:宿舍)?(\d+)(?:号楼|栋|号宿舍|号公寓)$/)
  if(dorm)return places.filter(p=>p.category==='宿舍'&&p.name.slice(2)===dorm[2]+'栋'&&(!dorm[1]||p.name[0]===dorm[1]))
  if(s==='南门')return [places[1]]
