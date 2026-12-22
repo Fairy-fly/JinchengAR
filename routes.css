@@ -24,3 +24,10 @@ main.camera #compass b{line-height:1;font-size:44px}
 #hunt .fstage .ftype,#hunt .fstage .fstatus{z-index:2;pointer-events:none}
 body[data-travel=walk] main.camera #sprite.leading{bottom:calc(var(--panel) - 5px)}
 body[data-travel=walk] main.camera #sprite.leading:before{content:'';position:absolute;bottom:6%;height:6%;left:20%;width:60%;background:radial-gradient(ellipse,#102d2a7d,transparent 70%);z-index:-1}
+#hunt .fstage .fpin{position:absolute;z-index:3;bottom:12px;right:12px;background:#153935e6;color:#fff;border:1px solid #fff7;border-radius:22px;min-height:42px;font-size:13px;padding-inline:15px}
+#hunt .fstage[data-surface=aim]{cursor:crosshair}
+#hunt .fstage:is([data-surface=aim],[data-surface=locked],[data-surface=lost]) .ftrail{display:none}
+#hunt .fstage[data-surface=aim] .fpilot{opacity:.36;pointer-events:none}
+#hunt .fstage[data-surface=aim]:after{content:'';position:absolute;inset:59% 20% 9%;border-radius:22px;border:1px dashed #fff;box-shadow:0 0 0 800px #092d344a;pointer-events:none}
+#hunt .fstage[data-surface=locked] .fpin{background:#12594e}
+#hunt .fstage[data-surface=lost] .fpin{background:#733b27}

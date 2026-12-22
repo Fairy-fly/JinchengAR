@@ -17,6 +17,22 @@ function journey(id,frame,canvas,mode){
  // The shared stand, pivot and glance poses all have planted feet.
  // A reversible takeoff connects them to the rear flight cycle.
  let ground=1
+ // Keep the street odometer tied to poses that actually reached the canvas.
+ let cycles=0,unshown=0,stepPhase=0,straight=0,curious=false,encounters=0
+ function footsteps(){
+  canvas.dataset.walkCycles=cycles.toFixed(5)
+  canvas.dataset.stridePhase=(stepPhase/16).toFixed(5)
+  canvas.dataset.glancing=curious?'1':'0'
+ }
+ function releaseGlance(){
+  curious=false;straight=0
+  if(state==='peek'){
+   pending=stalled=unshown=0
+   switchTo('return',phase)
+  }
+  footsteps()
+ }
+ footsteps()
  const moving=()=>intent==='lead'||intent==='brisk'
  const target=()=>moving()&&mode==='fly'?0:1
  const name=()=>({go:'turn',back:'turnBack',stride:speed>1.16?'brisk':'walk',altitude:target()?'land':'takeoff',hold:'wait',peek:'lookBack',return:'resume',front:'idle'})[state]
@@ -25,6 +41,7 @@ function journey(id,frame,canvas,mode){
   canvas.dataset.travelMode=mode
  }
  function setMode(next){
+  if(next!==mode)releaseGlance()
   mode=next
   report()
  }
@@ -32,13 +49,20 @@ function journey(id,frame,canvas,mode){
  function switchTo(next,t=0){state=next;phase=t;canvas.dataset.action=name()}
  function request(command){
   bank=command==='bankLeft'?-1:command==='bankRight'?1:0
+  if(command!=='lead'){
+   straight=0
+   if(curious){
+    if(command==='check'||command==='wait'){curious=false;footsteps()}
+    else releaseGlance()
+   }
+  }
   if(bank){command='lead';bankTime=1.1}
-  if(intent!==command){pending=0;stalled=0}
+  if(intent!==command){pending=0;stalled=unshown=0}
   intent=command
   const mode=intent
   if(mode==='lead'||mode==='brisk'){
    clock=mode==='lead'?2.8:2.15
-   waiting=0
+   if(!curious)waiting=0
   }
   if(state==='front'&&mode!=='face'){
    glanceIn=mode==='wait'?3:0
@@ -48,17 +72,21 @@ function journey(id,frame,canvas,mode){
   if(state==='back'&&mode!=='face')switchTo('go',phase)
   if(state==='go'&&mode==='face')switchTo('back',phase)
   if(mode==='face'&&state==='peek')switchTo('return',phase)
-  if((mode==='lead'||mode==='brisk')&&state==='peek'&&phase<10)switchTo('return',phase)
+  if(!curious&&(mode==='lead'||mode==='brisk')&&state==='peek')switchTo('return',phase)
   if(state==='hold'&&mode==='check')glanceIn=0
  }
  // On cold mobile connections keep the current pose until the next frame
  // arrives. New navigation commands must be able to cancel a pending step.
  function awaitPose(n,dt){
   const im=frame(-n)
-  if(im.complete&&im.naturalWidth){pending=stalled=0;return -n}
+  if(im.complete&&im.naturalWidth){
+   pending=stalled=0
+   cycles+=unshown/16;unshown=0;footsteps()
+   return -n
+  }
   pending=n;stalled+=dt
   if(im.complete||stalled>12){
-   pending=stalled=0;ground=1;report();switchTo('front');intent='face';return 0
+   pending=stalled=unshown=stepPhase=0;ground=1;report();switchTo('front');releaseGlance();intent='face';return 0
   }
   return null
  }
@@ -69,6 +97,10 @@ function journey(id,frame,canvas,mode){
   // The torso leans into the bend before the centre of mass follows.
   // The final turn frames ease the guide back to the front pose at rest.
   bankTime-=dt
+  if(curious&&state!=='stride'&&(clock-=dt)<=0){
+   // A lost position heartbeat must not trigger a fresh step on return.
+   intent='wait';curious=false
+  }
   const active=moving()&&state==='stride'
   roll+=((active&&bankTime>0?bank:0)-roll)*(-Math.expm1(-dt*7.5))
   shift+=(roll-shift)*(-Math.expm1(-dt*4.9))
@@ -93,7 +125,13 @@ function journey(id,frame,canvas,mode){
    }
   }else if(state==='stride'){
    clock-=dt
-   if(clock<=0&&(intent==='lead'||intent==='brisk'))intent='wait'
+   if(clock<=0&&moving()){intent='wait';straight=0;curious=false}
+   // Only pause on a long, uneventful walk. Repeated lead signals keep the
+   // route alive, but turns, acceleration and gestures take priority.
+   if(!id&&ground===1&&target()===1&&intent==='lead'&&bankTime<=0){
+    straight+=dt
+    if(straight>=[7.3,14.8,11.6][encounters%3]&&clock>1.9)curious=true
+   }else straight=0
    speed+=((intent==='brisk'?1.36:intent==='lead'?1:.78)-speed)*(1-Math.exp(-dt*6))
    const before=phase
    const base=ground&&!id?54:14
@@ -102,33 +140,38 @@ function journey(id,frame,canvas,mode){
    n=base+Math.floor(phase)%16
    // Finish a step forward before taking off. A floating pose can settle
    // towards either neutral, but a planted foot must never run backwards.
-   if(!moving()||ground!==target()){
+   if(!moving()||ground!==target()||curious){
     const neutral=(ground?Math.ceil(before/8):Math.round(before/8))*8
     const delta=neutral-before
     phase=before+Math.sign(delta)*Math.min(Math.abs(delta),dt*23)
+    if(ground){unshown=phase-before;stepPhase=phase%16}
     n=base+Math.round(phase)%16
     if(Math.abs(phase-neutral)<.001){
-     if(ground!==target())switchTo('altitude')
+     if(curious){switchTo('peek');waiting=straight=0;encounters++}
+     else if(ground!==target())switchTo('altitude')
      else{switchTo('hold');glanceIn=intent==='check'?0:1.25}
     }
-   }else phase%=16
+   }else{
+    if(ground){unshown=phase-before;stepPhase=phase%16}
+    phase%=16
+   }
   }else if(state==='hold'){
    if(intent==='face')switchTo('back',12)
    else if(moving()){switchTo(ground===target()?'stride':'altitude');speed=.79}
    else if(intent==='check'||glanceIn<=0){switchTo('peek');waiting=0}
-   else{phase=(phase+dt*7*pace)%12;glanceIn-=dt;n=42+Math.floor(phase)}
+   else{phase=(phase+dt*(6+.7*Math.sin(beat*.44))*pace)%12;glanceIn-=dt;n=42+Math.floor(phase)}
   }else{
    direction=state==='peek'?1:-1
    phase=Math.max(0,Math.min(11,phase+direction*step*1.4))
    n=30+Math.round(11*smooth(phase/11))
    if(state==='peek'&&phase===11){
     waiting+=dt
-    if(waiting>.85||intent==='lead'||intent==='brisk'||intent==='face'){
+    if(waiting>(curious?.48:.86+.12*Math.sin(beat*.22))||(!curious&&moving())||intent==='face'){
      if(intent==='check')intent='wait'
      switchTo('return',11)
     }
    }
-   if(phase===0&&direction<0){glanceIn=4.5+id*.33;switchTo('hold')}
+   if(phase===0&&direction<0){curious=false;glanceIn=5.3+id*.33+1.4*Math.sin(beat*.39);switchTo('hold')}
   }
   const pose=awaitPose(n,dt)
   for(let k=1;k<=7;k++){
@@ -154,7 +197,7 @@ function journey(id,frame,canvas,mode){
    angle
   }
  }
- return {request,tick,pose,setMode,active:()=>state!=='front',clear(){ground=1;report();bank=roll=shift=air=beat=bankTime=pending=stalled=0;intent='face';switchTo('front')}}
+ return {request,tick,pose,setMode,active:()=>state!=='front',clear(){ground=1;report();bank=roll=shift=air=beat=bankTime=pending=stalled=stepPhase=unshown=0;intent='face';switchTo('front');releaseGlance()}}
 }
 
 
