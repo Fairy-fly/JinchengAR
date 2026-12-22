@@ -28,3 +28,47 @@ assert.equal(tracker(path.slice().reverse()).update(point(30,80)).turn,'左转')
 assert(!check([point(0,0),point(100,0)]))
 assert(tracker([point(0,0)]).update(point(0,0)).arriving)
 console.log('Position replay passed: projection, drift, jump, turn, arrival, parallel paths, deviation timer, reversal')
+
+// Run the actual public guide API against a deterministic animation clock.
+import {createSpirit} from '../web/characters/index.js'
+const inert={addEventListener(){},removeEventListener(){}}
+let callback,now=0,angle=0
+globalThis.requestAnimationFrame=fn=>{callback=fn;return 1}
+globalThis.cancelAnimationFrame=()=>{callback=null}
+globalThis.matchMedia=()=>({...inert,matches:false})
+globalThis.IntersectionObserver=class{observe(){}disconnect(){}}
+globalThis.Image=class{complete=true;naturalWidth=384}
+const ctx=new Proxy({rotate(x){angle=x}}, {get:(o,k)=>o[k]||(()=>{})})
+const canvas={...inert,dataset:{},style:{},setAttribute(){},remove(){},getContext:()=>ctx}
+globalThis.document={...inert,createElement:()=>canvas}
+function run(n){
+ for(let j=0;j<n;j++){
+  const fn=callback;callback=null
+  fn(now+=1000/60)
+  assert(Number.isFinite(angle))
+ }
+}
+for(let i=0;i<6;i++){
+ const spirit=createSpirit({append(){}},i)
+ spirit.play('lead');run(72)
+ assert.equal(canvas.dataset.action,'walk')
+ spirit.play('bankLeft');run(30)
+ assert(angle<-.10)
+ spirit.play('bankRight');run(1)
+ assert(angle<-.06,'heading must not flip instantaneously')
+ run(29);assert(angle>.10)
+ spirit.play('wait');run(38)
+ assert.equal(canvas.dataset.action,'wait')
+ assert(Math.abs(angle)<.025)
+ spirit.play('check');run(45)
+ assert.equal(canvas.dataset.action,'lookBack')
+ spirit.play('brisk');run(94)
+ assert.equal(canvas.dataset.action,'brisk')
+ spirit.play('idle');run(90)
+ assert.equal(canvas.dataset.action,'idle')
+ spirit.setStill(true);spirit.play('bankLeft');run(1)
+ assert.equal(canvas.dataset.action,'idle')
+ assert.equal(Number(canvas.dataset.frame),1)
+ spirit.destroy()
+}
+console.log('Six guides passed turn reversal, banking, hold, glance, resume and reduced motion')

@@ -61,8 +61,11 @@ final class GuideLayer extends View {
         if(image==null)return;
         float x=xy[FOOT_X],y=xy[FOOT_Y],h=xy[HEIGHT],half=h*.375f;
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(0x58244338);
-        c.drawOval(x-h*.155f,y-h*.023f,x+h*.155f,y+h*.023f,paint);
+        // A higher hover casts a lighter, broader contact shadow.
+        float flight=xy.length>18?xy[17]:0;
+        float radius=h*(.15f+.18f*flight);
+        paint.setColor(Color.argb((int)(88-235*flight),36,67,56));
+        c.drawOval(x-radius,y-radius*.14f,x+radius,y+radius*.14f,paint);
         if(xy.length>18){
             y-=xy[17]*h;
             c.save();

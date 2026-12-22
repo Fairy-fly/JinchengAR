@@ -28,6 +28,9 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
     private volatile long fixAt;
     private long lastSample;
     private volatile float course;
+    private boolean warned,turnSoon;
+    private float lastLead;
+    private long lastLeadTime;
     private long missingSince;
     private TextView routeTitle;
     private Plane ground;
@@ -71,10 +74,20 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
         if(state==Direction.Leg.END){
             fail("即将"+ahead+"，请停稳查看地图和现场标志");return;
         }
-        if(state!=Direction.Leg.GOOD){fixAt=0;return;}
+        if(state!=Direction.Leg.GOOD){
+            fixAt=0;turnSoon=false;hideGuidance();
+            routeTitle.setText("定位偏移 · 暂停方向提示");
+            return;
+        }
         course=(float)leg.bearing;
         fixAt=t;
-        routeTitle.setText("空间领飞 · 约 "+Math.round(leg.remaining)+" 米后"+ahead+
+        turnSoon=leg.turn!=0&&leg.remaining<=(turnSoon?26:22);
+        if(turnSoon&&!warned&&stopped){
+            warned=true;
+            if(vibrate)haptics.cue(layer,"turn");
+        }
+        routeTitle.setTextColor(turnSoon?0xffffdea0:0xffb4f4da);
+        routeTitle.setText((turnSoon?"临近路口 · 约 ":"空间领飞 · 约 ")+Math.round(leg.remaining)+" 米后"+ahead+
                 (landmark.isEmpty()?"":" · "+landmark));
     }
     private boolean freshPosition(long now){
@@ -357,7 +370,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
     }
     private void clearAnchor(){
         if(anchor!=null){anchor.detach();anchor=null;}
-        animationStart=0;ground=null;
+        animationStart=0;ground=null;lastLead=0;
     }
     private void waitFor(String text){
         clearAnchor();
@@ -407,7 +420,7 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
             if(origin==null&&cam.getTrackingState()==TrackingState.TRACKING)origin=cam.getPose();
             waitFor("请先停在安全处，切勿边走边看");return;
         }
-        if(!freshPosition(t)){waitFor("等待精确定位，请停稳核对路段");return;}
+        if(!freshPosition(t)){motion.reset();waitFor("等待精确定位，请停稳核对路段");return;}
         if(cam.getTrackingState()!=TrackingState.TRACKING){
             trackingSince=0;north.reset();motion.reset();
             waitFor("轻轻左右移动手机，扫描有纹理的地面");return;
@@ -469,7 +482,18 @@ public final class GuideActivity extends Activity implements GLSurfaceView.Rende
                 waitFor("请停稳，重新扫描路面");return;
             }
             float lead=motion.lead;
-            p=Pose.makeTranslation(eye.tx()+lead*(float)Math.sin(target),p.ty(),eye.tz()-lead*(float)Math.cos(target));
+            float sn=(float)Math.sin(target),cs=(float)Math.cos(target);
+            float ox=motion.centerX,oz=motion.centerZ;
+            if(Math.hypot(ox-eye.tx(),oz-eye.tz())>.65){
+                motion.reset();waitFor("位置跳动，请停稳重新确认路面");return;
+            }
+            // Start on a smaller patch and ease outward as the plane expands.
+            while(lead>1.65f&&!ground.isPoseInPolygon(
+                    Pose.makeTranslation(ox+lead*sn,p.ty(),oz-lead*cs)))lead-=.10f;
+            if(lead<=1.65f){waitFor("请停稳，将镜头对准前方平坦路面");return;}
+            if(lastLead>0)lead=Math.min(lead,lastLead+.001f*(t-lastLeadTime));
+            lastLead=lead;lastLeadTime=t;
+            p=Pose.makeTranslation(ox+lead*sn,p.ty(),oz-lead*cs);
             if(!ground.isPoseInPolygon(p)){waitFor("请停稳，将镜头对准前方平坦路面");return;}
         }
         float x=(float)Math.sin(target),z=-(float)Math.cos(target);

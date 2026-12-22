@@ -73,7 +73,12 @@ final class Direction {
             }
             if(limit-match<=Math.max(6,accuracy*1.5))return END;
             if(Math.abs(delta(angle,bearing))>35)return WEAK;
-            last=t;progress=match;remaining=limit-match;bearing=angle;
+            // Use raw projections for safety gates and smooth only the displayed distance.
+            double raw=limit-match;
+            double gain=last==0?1:1-Math.exp(-(t-last)/1150.0);
+            if(last==0||Math.abs(raw-remaining)>.9)
+                remaining=Math.min(raw+1.5,remaining+(raw-remaining)*gain);
+            last=t;progress=match;bearing=angle;
             return GOOD;
         }
     }

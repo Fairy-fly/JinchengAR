@@ -8,6 +8,8 @@
 
 <img src="docs/QR.png" width="184" alt="扫码打开校园导览">
 
+**[0.11.0 领飞交互预览](https://fairy-fly.github.io/JinchengAR/?v=0110#flight)** · [操作说明](docs/UPDATE-0.11.0.md) · [录屏](https://github.com/Fairy-fly/JinchengAR/releases/download/v0.11.0/flight.mp4)
+
 **0.10.1**　导航只到建筑，教室号和会议室名仅用于查楼。
 
 **[0.10.0 花迹寻踪与课堂演示](docs/UPDATE-0.10.0.md)**　·　**[0.9.6 手机搜索与沙盘标注](docs/UPDATE-0.9.6.md)**　·　[0.9.5 户外路书和单手操作](docs/UPDATE-0.9.5.md)　·　[0.9.4 入口避让和现场资料预检](docs/UPDATE-0.9.4.md)　·　[98 个地点覆盖清单](docs/COVERAGE.md)　·　[0.9.3 离线路网验签与恢复](docs/UPDATE-0.9.3.md)

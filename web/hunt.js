@@ -19,7 +19,9 @@ const btn=(a,t,c='hsub')=>'<button class="'+c+'" data-h="'+a+'">'+t+'</button>'
 const native=window.Jincheng
 let demo=false,id=17,epoch=0,guide,frame,media,watch,timeout,proof=0,closing=false,first=0,last=0,seen=false,busy=false,orientation,fixHandler,phase=''
 const target={3:[30.7288706,103.9477192],4:[30.7295996,103.948687],6:[30.7326707,103.9453646],17:[30.730488,103.9450657],18:[30.7293706,103.9453898],27:[30.7291568,103.9501921]}
+let unmount
 function stop(){
+ unmount?.();unmount=null
  epoch++;cancelAnimationFrame(frame);clearTimeout(timeout);guide?.destroy();guide=null
  media?.getTracks().forEach(t=>t.stop());media=null
  if(orientation)removeEventListener('deviceorientation',orientation)
@@ -64,13 +66,25 @@ function puzzle(){
  const pin=(i,n)=>'<button data-h="answer'+i+'" class="hpin" style="left:'+P[i].x*100+'%;top:'+P[i].y*100+'%">'+(n+1)+'</button>'
  screen('map','<div class="hmap" style="background-image:url('+window.artURL('art/day.webp')+')">'+choices.map(pin).join('')+'</div>'+pad('<span class="hk">点选地图编号或下方地名</span><h2>'+clues[id][1]+'</h2><div class="hgrid">'+choices.map((i,n)=>btn('answer'+i,(n+1)+' · '+P[i].name)).join('')+'</div><p role="status"></p>'+btn(demo?'flight':'clue',demo?'重播领飞':'返回线索')))
 }
+async function studio(){
+ stop()
+ const token=epoch
+ screen('studio','<div class="fstage"><canvas class="froad" width="720" height="930"></canvas><video playsinline muted hidden></video><div class="ftype">模拟街景 · 路线演示</div><div class="fstatus">准备起飞</div><div class="fshadow"></div><div class="ftrail"></div><div class="fpilot"></div></div>'+
+  '<div class="fpad"><div><button class="fwho">切换花灵</button><small>轻触花灵，召回身边</small></div><div><button class="fl">↰ 左转</button><button class="fstop hmain">停下等我</button><button class="fr">右转 ↱</button></div><div><button class="fcam">打开相机</button>'+btn('flight','回到沙盘')+'</div></div>')
+ const host=q('.fpilot')
+ try{
+  const g=await window.makeGuide(host)
+  if(token!==epoch){g.destroy();return}
+  unmount=window.flightStudio(root,g)
+ }catch{if(token===epoch)q('.fstatus').textContent='角色加载失败，请返回重试'}
+}
 function flight(){
  stop();id=17
  const r=Campus.route(1,17),pts=r.points.map(([x,y])=>[x*1000,y*720]),d=pts.map((p,i)=>i?Math.hypot(p[0]-pts[i-1][0],p[1]-pts[i-1][1]):0)
  for(let i=1;i<d.length;i++)d[i]+=d[i-1]
- screen('flight','<div class="hmap" style="background-image:url('+window.artURL('art/day.webp')+')"><svg viewBox="0 0 1000 720"><polyline points="'+pts.join(' ')+'" fill="none" stroke="white" stroke-width="19"/><polyline points="'+pts.join(' ')+'" fill="none" stroke="#007e9b" stroke-linecap="round" stroke-width="11" stroke-dasharray="19 14"/><circle r="16" fill="#ffb43a" stroke="white" stroke-width="6"/></svg><div class="hguide"></div></div>'+pad('<div class="hk">01　模拟行程 · 严出门 → 图书馆</div><h2>准备出发</h2><p>演示沿沙盘路线自动行进。这里的积分与正式收藏分开。</p>'+btn('pause','停下等我')+btn('map','下一步 · 解开图书馆线索','hmain')),'lead')
+ screen('flight','<div class="hmap" style="background-image:url('+window.artURL('art/day.webp')+')"><svg viewBox="0 0 1000 720"><polyline points="'+pts.join(' ')+'" fill="none" stroke="white" stroke-width="19"/><polyline points="'+pts.join(' ')+'" fill="none" stroke="#007e9b" stroke-linecap="round" stroke-width="11" stroke-dasharray="19 14"/><circle r="16" fill="#ffb43a" stroke="white" stroke-width="6"/></svg><div class="hguide"></div></div>'+pad('<div class="hk">01　模拟行程 · 严出门 → 图书馆</div><h2>准备出发</h2><p>演示沿沙盘路线自动行进。这里的积分与正式收藏分开。</p>'+btn('studio','体验领飞 · 街景与相机')+btn('pause','停下等我')+btn('map','下一步 · 解开图书馆线索','hmain')),'lead')
  const host=q('.hguide'),dot=q('circle'),pause=q('[data-h=pause]')
- let progress=0,prev=performance.now(),paused=false,act='',done=false
+ let refresh=0,progress=0,prev=performance.now(),paused=false,act='',done=false
  pause.onclick=()=>{if(done)return flight();paused=!paused;pause.textContent=paused?'继续领飞':'停下等我'}
  function tick(now){
    if(!paused)progress=Math.min(1,progress+Math.min(65,now-prev)/14500)
@@ -80,9 +94,9 @@ function flight(){
    dot.setAttribute('cx',x);dot.setAttribute('cy',y);host.style.left=x/10+'%';host.style.top=y/7.2+'%'
    const turn=d[4]-s
    done=progress===1
-   const next=done?'arrive':paused?'wait':turn<90&&turn>0?'left':'lead'
-   if(act!==next&&guide){guide.play(next);act=next}
-   q('h2').textContent=paused?'我在这里等你':next==='left'?'前方路口左转':r.steps.filter(a=>a.index<=i-1+(done?1:0)).at(-1).text
+   const next=done?'arrive':paused?'wait':turn<90&&turn>0?'bankLeft':'lead'
+   if(guide&&(act!==next||(!paused&&now>refresh))){refresh=now+800;guide.play(next);act=next}
+   q('h2').textContent=paused?'我在这里等你':next==='bankLeft'?'前方路口左转':r.steps.filter(a=>a.index<=i-1+(done?1:0)).at(-1).text
    if(done){pause.textContent='重新领飞';return}
    frame=requestAnimationFrame(tick)
  }
@@ -190,7 +204,7 @@ root.onclick=e=>{
    else q('[role=status]').textContent='再看看线索，试试另一个地方。'
    return
  }
- const actions={exit:close,book:()=>Journal.open(),detail:()=>Journal.open(id),reset:()=>{demo=true;seen=false;Journal.demo(false);Journal.demo(true);flight()},flight,list,clue,map:puzzle,gps:locate,visit:()=>{close();window.visitPlace(id)},camera:()=>camera(),simulate:()=>camera(true),collect:()=>reward(2),petal:()=>guide?.play('petal'),calibrate:()=>{
+ const actions={exit:close,book:()=>Journal.open(),detail:()=>Journal.open(id),reset:()=>{demo=true;seen=false;Journal.demo(false);Journal.demo(true);flight()},studio,flight,list,clue,map:puzzle,gps:locate,visit:()=>{close();window.visitPlace(id)},camera:()=>camera(),simulate:()=>camera(true),collect:()=>reward(2),petal:()=>guide?.play('petal'),calibrate:()=>{
     q('[role=status]').textContent=window.setLibraryTemplate?.(q('video'))?'已在本机记住外观特征，未保存照片。':'画面特征不足，请稍后再试。'
  }}
  actions[a]?.()
@@ -198,10 +212,11 @@ root.onclick=e=>{
 window.exploreCampus=async input=>{
  await Journal.ready
  if(root.open&&!close())return
- seen=false;demo=input==='demo'
+ seen=false;demo=input==='demo'||input==='flight'
  if(demo)Journal.demo(true)
  root.showModal()
- if(demo)flight()
+ if(input==='flight')studio()
+ else if(demo)flight()
  else if(ids.includes(input)){id=input;clue()}
  else list()
 }

@@ -7,37 +7,52 @@ final class GuideMotion {
     private long since;
     private double baseX,baseZ,baseYaw;
     private boolean locked;
-    private long sample,travel,blink;
-    private double eyeX,eyeZ,pace,look,azimuth;
+    private long sample,velocitySample,blink;
+    private double eyeX,eyeZ,pace,look,azimuth,velocity,travel,roll;
+    float centerX,centerZ;
     private boolean gliding;
     float drift,lift,lead,bank;
 
     /** Filter AR odometry independently of GPS. Ease out and reverse the glance on restart. */
     int glide(long t,double x,double z,double heading,boolean reduced){
-        if(sample==0||t-sample>300){
-            sample=t;eyeX=x;eyeZ=z;pace=look=0;travel=blink=0;gliding=false;azimuth=heading;
+        if(sample==0||t<=sample||t-sample>300){
+            velocitySample=sample=t;eyeX=x;eyeZ=z;pace=look=velocity=roll=0;
+            travel=blink=0;gliding=false;azimuth=heading;
+            centerX=(float)x;centerZ=(float)z;
         }
-        long dt=Math.max(1,t-sample);
-        double velocity=Math.min(2.2,1000*Math.hypot(x-eyeX,z-eyeZ)/dt);
-        pace+=(velocity-pace)*(1-Math.exp(-dt/360.0));
+        long dt=t-sample;
+        // Net movement across several frames rejects hand tremor.
+        if(t-velocitySample>=155){
+            double speed=1000*Math.hypot(x-eyeX,z-eyeZ)/(t-velocitySample);
+            velocity=speed<.18?0:Math.min(2.2,speed);
+            velocitySample=t;eyeX=x;eyeZ=z;
+        }
+        double oldPace=pace;
+        pace+=(velocity-pace)*(1-Math.exp(-dt/(velocity>pace?290.0:365.0)));
+        // Filter the ground reference in world coordinates, never the camera projection.
+        double follow=1-Math.exp(-dt/108.0);
+        centerX+=(x-centerX)*follow;centerZ+=(z-centerZ)*follow;
         double turn=Direction.delta(heading,azimuth);
         azimuth=Direction.wrap(azimuth+turn*(1-Math.exp(-dt/240.0)));
         gliding=pace>(gliding?.22:.42);
-        sample=t;eyeX=x;eyeZ=z;
+        sample=t;
         if(gliding)blink=0;else blink+=dt;
         look=Math.min(1,Math.max(0,look+dt/(blink>600?920.0:-590.0)));
-        if(look==0)travel+=dt;
+        if(look==0)travel+=dt*(.76+.24*pace);
         double phase=t*.0028;
-        bank=reduced?0:(float)Math.max(-9,Math.min(9,turn*.5));
+        double lean=Math.max(-8,Math.min(8,turn*.54))+.85*Math.sin(phase*.66);
+        roll+=(lean-roll)*(1-Math.exp(-dt/130.0));
+        bank=reduced?0:(float)roll;
+        double push=dt>0?Math.max(-1,Math.min(1,240*(pace-oldPace)/dt)):0;
         drift=reduced?0:(float)(.047*Math.sin(phase*.66));
-        lift=reduced?.08f:(float)(.085+.034*Math.sin(phase)+.024*pace);
+        lift=reduced?.08f:(float)(.085+.034*Math.sin(phase)+.024*pace+.012*push);
         lead=reduced?2.5f:(float)(2.25+.36*pace);
         if(reduced)return 42;
-        return look>0?30+(int)Math.round(11*look):14+(int)(travel/83%16);
+        return look>0?30+(int)Math.round(11*look*look*(3-2*look)):14+(int)(travel/83%16);
     }
     double course(){return Math.toRadians(azimuth);}
 
-    void reset(){since=0;locked=false;}
+    void reset(){since=sample=0;locked=false;}
     int check(long time,double x,double z,double yaw,double bearingError){
         if(!Double.isFinite(x+z+yaw+bearingError)){reset();return WAIT;}
         if(Math.abs(bearingError)>(locked?23:15)){

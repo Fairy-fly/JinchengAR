@@ -76,6 +76,36 @@ public class DirectionTest {
         check(m.glide(7300,4.8,0,1,false)==41);
         check(m.glide(7333,4.8,0,1,true)==42);
         check(m.bank==0&&m.drift==0);
+        // Distance label ignores sub-metre jitter but end checks above use raw measurements.
+        Direction.Leg near=new Direction.Leg(new double[]{0,50*meter},new double[]{0,0},0,50,0,50);
+        check(near.update(0,0,3,1000)==Direction.Leg.GOOD);
+        check(near.update(.45*meter,0,3,1500)==Direction.Leg.GOOD);
+        check(Math.abs(near.remaining-50)<.01);
+        check(near.update(4*meter,0,3,2000)==Direction.Leg.GOOD);
+        check(near.remaining>=46&&near.remaining<=47.5);
+        for(int period:new int[]{16,33,65}){
+            GuideMotion flight=new GuideMotion();
+            int clip=0;
+            for(int i=1;i*period<=2800;i++){
+                double tremor=(i%2==0?.007:-.007);
+                clip=flight.glide(i*period,tremor,0,359,false);
+                check(Math.abs(flight.centerX)<=.0071);
+                check(Math.abs(flight.bank)<1);
+            }
+            check(clip==41);
+            for(int t=2800+period;t<=5500;t+=period){
+                double x=(t-2800)*.0014;
+                clip=flight.glide(t,x,0,1,false);
+                check(flight.centerX<=x&&flight.centerX>x-.2);
+                check(Math.abs(flight.bank)<2);
+                check(flight.lift>=.03&&flight.lift<.2);
+            }
+            check(clip>=14&&clip<=29);
+            check(flight.lead>2.6);
+            flight.reset();
+            check(flight.glide(5501,30,-20,170,false)==14);
+            check(flight.centerX==30&&flight.centerZ==-20);
+        }
         System.out.println(checks+" direction checks passed");
     }
 }

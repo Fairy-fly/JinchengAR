@@ -257,7 +257,7 @@ function detail(){
  $('#photo').onchange=e=>{const f=e.target.files[0];if(f){const local=$('#local');local.hidden=false;local.src=URL.createObjectURL(f);local.onload=()=>URL.revokeObjectURL(local.src)}}
 }
 function cast(){
- show('同行花灵','<p>轻触地图上的花灵，或长按试试。更换同伴会保留行程。</p><div class="cast">'+names.map((n,i)=>btn('who',`<img src="characters/${i}.webp">${n}`,cfg.who===i?'primary':'',i)).join('')+'</div><h3>互动</h3>'+row(btn('act','招手','','wave'),btn('act','接花瓣','','petal'),btn('act','飞行','','fly'))+
+ show('同行花灵',btn('portrait','春知意 · 查看精修立绘','item')+'<p>轻触地图上的花灵，或长按试试。更换同伴会保留行程。</p><div class="cast">'+names.map((n,i)=>btn('who',`<img src="characters/${i}.webp">${n}`,cfg.who===i?'primary':'',i)).join('')+'</div><h3>互动</h3>'+row(btn('act','招手','','wave'),btn('act','接花瓣','','petal'),btn('act','飞行','','fly'))+
  '<h3>带路动作预览</h3>'+row(btn('act','转身带路','','lead'),btn('act','快步','','brisk'),btn('act','停等','','wait'))+
  row(btn('act','回头看看','','check'),btn('act','面向我','','idle')))
 }
@@ -266,7 +266,7 @@ function more(){
  (place?btn('common','设为常用起点 · '+place.name,'item')+btn('detail','查看目的地','item')+btn('report','纠错或反馈道路封闭','item')+btn('home','结束并回到首页','item'):'')+
  (low?'<p>正在省电，花灵动作已暂停。</p>':'')+'<h3>偏好</h3><p>常用起点　'+P[cfg.origin].name+'</p>'+row(...themes.map((t,i)=>btn('theme',t,cfg.theme===i?'primary':'',i)))+
  [['large','放大路书文字'],['contrast','高对比路书'],['lefty','左手操作'],['still','减少动态效果'],['haptics','路口振动提醒（设备支持时）'],['sound','语音播报（需系统语音支持）']].map(([k,t])=>`<label class="item"><span class="grow">${t}</span><input type="checkbox" data-setting="${k}" ${cfg[k]?'checked':''}></label>`).join('')+
- (location.protocol!=='file:'?btn('field','实地核验与试走记录','item'):'')+btn('install','安装与离线使用','item')+btn('packages','入口与通行资料','item')+btn('survey',record?(locating?'正在记录 · 点击查看':'记录暂停 · 点击继续'):'定位与实走轨迹','item')+btn('reports','本地反馈 · '+cfg.reports.length,'item')+btn('help','使用帮助与权限','item')+'<p>AR 锦城引路　0.10.1 · 非官方校园导览<br>© OpenStreetMap contributors · ODbL<br>https://www.openstreetmap.org/copyright<br>沙盘依据校园资料制作，未完成实地标定。</p>')
+ (location.protocol!=='file:'?btn('field','实地核验与试走记录','item'):'')+btn('install','安装与离线使用','item')+btn('packages','入口与通行资料','item')+btn('survey',record?(locating?'正在记录 · 点击查看':'记录暂停 · 点击继续'):'定位与实走轨迹','item')+btn('reports','本地反馈 · '+cfg.reports.length,'item')+btn('help','使用帮助与权限','item')+'<p>AR 锦城引路　0.11.0 · 非官方校园导览<br>© OpenStreetMap contributors · ODbL<br>https://www.openstreetmap.org/copyright<br>沙盘依据校园资料制作，未完成实地标定。</p>')
 }
 function help(){
  show('使用帮助',`<h3>先选地点，再选起点</h3><p>双指缩放、拖动沙盘，或按课程代码搜索。地点页可收藏或查看建筑说明。在路线页点击起点即可更换。行走时按路口手动翻步，走错时从附近地标重新规划。</p>
@@ -369,7 +369,7 @@ function followGPS(){
   speak(cue)
   marker=null
   const turn=cue.includes('左')?'left':cue.includes('右')?'right':''
-  if(turn&&canPoint()&&Date.now()-headingTime<2500){signal(turn,'wait');buzz('turn')}
+  if(turn&&canPoint()&&Date.now()-headingTime<2500){if(cam)play(turn==='left'?'bankLeft':'bankRight');else signal(turn,'wait');buzz('turn')}
   else{play('check');buzz('stop')}
  }
  spoken=cue
@@ -433,7 +433,12 @@ function updateStatus(){
   const cue=$('#compass'),actor=$('#sprite')
   const visible=aligned&&Math.abs(offset)<65&&!cfg.still&&!low
   actor.classList.toggle('leading',visible)
-  if(visible)actor.style.setProperty('--aim',(50+offset*.46).toFixed(1)+'%')
+  if(visible){
+   const aim=(50+offset*.46).toFixed(1)+'%'
+   actor.style.setProperty('--aim',aim)
+   $('main').style.setProperty('--aim',aim)
+  }
+  $('main').classList.toggle('onpath',visible&&Math.abs(offset)<25&&!spoken)
   if(aligned){
    cameraLost=0
    if(!cue.querySelector('b'))cue.innerHTML='<b>↑</b><span></span>'
@@ -455,7 +460,7 @@ setInterval(updateStatus,1500)
 function stopCamera(){
  cameraLost=0;$('#sprite').classList.remove('leading');$('#compass').textContent=''
  request++;stream?.getTracks().forEach(t=>t.stop());stream=null
- $('video').srcObject=null;cam=false;$('#compass').hidden=$('video').hidden=true;$('main').classList.remove('camera')
+ $('video').srcObject=null;cam=false;$('#compass').hidden=$('video').hidden=true;$('main').classList.remove('camera','onpath')
 }
 async function camera(){
  if(cam){stopCamera();draw(false);return}
@@ -525,6 +530,7 @@ function run(go,id){
  case 'plus':zoom(1.34);break
  case 'minus':zoom(.76);break
  case 'theme':case 'sun':cfg.theme=go==='sun'?(cfg.theme+1)%3:i;save();draw(false);close();break
+ case 'portrait':show('春知意 · 花间拾玉','<img alt="春知意精修立绘" style="width:100%;height:55dvh;object-fit:contain;background:linear-gradient(150deg,#dceee5,#fff0df);border-radius:20px" src="'+window.artURL('characters/portrait.webp')+'"><p>眉间花钿、腰间碧玉与珍珠链。此为新模型立绘，飞行动画沿用原造型。</p>'+btn('cast','返回花灵'));break
  case 'cast':cast();break
  case 'who':cfg.who=i;save();spirit?.setCharacter(i);close();draw(false);if(mode==='walk')signal('wave','wait');else play('wave');note(names[i]+'　'+voices[i]);break
  case 'replay':{
@@ -926,3 +932,6 @@ async function photoGuide(){
  }
 }
 
+
+// Direct classroom preview only on explicit links. Never opens the camera automatically.
+if(location.hash==='#flight'&&mode==='home')window.exploreCampus('flight')

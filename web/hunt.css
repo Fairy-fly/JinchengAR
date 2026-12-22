@@ -35,3 +35,17 @@
 #hunt .hwin{background:linear-gradient(125deg,#f9e9bd,#fff9ea);padding:15px;border-radius:15px;color:#774714}
 @keyframes hglow{to{box-shadow:0 0 42px #ffe568,inset 0 0 32px #fff4aa}}
 @media(prefers-reduced-motion:reduce){#hunt *{animation:none!important;transition:none!important}}
+#hunt .fstage{height:clamp(300px,calc(100dvh - 308px - env(safe-area-inset-bottom) - env(safe-area-inset-top)),670px);overflow:hidden;position:relative;isolation:isolate;margin:0 12px;border-radius:24px;background:#abcfd2}
+#hunt .froad,#hunt .fstage video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#hunt .fpilot{position:absolute;width:min(66%,34vh);height:58%;cursor:pointer;filter:drop-shadow(0 6px 8px #23455330)}
+#hunt .ftype,#hunt .fstatus{position:absolute;top:15px;left:50%;transform:translateX(-50%);color:#fff;white-space:nowrap;padding:6px 14px;border-radius:25px;background:#163c42cc;font-size:12px;letter-spacing:1px}
+#hunt .fstatus{top:54px;background:#fffcf3f5;color:#164c43;font-size:18px;font-weight:650;box-shadow:0 5px 20px #1d44451c}
+#hunt .fshadow{position:absolute;top:77%;width:29%;height:4%;left:var(--fx);transform:translateX(-50%);background:radial-gradient(ellipse,#1435305e,transparent 70%)}
+#hunt .ftrail,main.camera.onpath #view:after{content:'';pointer-events:none;position:absolute;left:var(--fx);bottom:0;width:72px;height:21%;transform:translateX(-50%);background:repeating-linear-gradient(0deg,#ffffffed 0 4px,transparent 4px 16px);background-position:0 var(--gap);clip-path:polygon(50% 0,95% 100%,5% 100%);mask-image:linear-gradient(transparent,#000 45%,transparent)}
+main.camera.onpath #view:after{left:var(--aim);bottom:var(--panel);height:9%;transition:left .44s;width:56px}
+#hunt .fpad{padding:10px 16px var(--safe);display:grid;gap:9px}
+#hunt .fpad>div{display:flex;align-items:center;gap:9px}
+#hunt .fpad button{flex:1;white-space:nowrap;padding-inline:6px}
+#hunt .fpad .fwho{background:none;color:#19634d;text-align:left;font-weight:700}
+#hunt .fpad small{color:#506960}
+#hunt .fpad .fstop{flex:1.4}
